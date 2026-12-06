@@ -123,45 +123,55 @@ See [docs/datasets.md](docs/datasets.md) for the data handling rules.
 
 ## 6. Environment
 
-Requires Python 3.10+.
+Requires Python 3.10–3.12 and [uv](https://docs.astral.sh/uv/). Exact
+dependency versions are locked in `uv.lock`, which is shared by Windows,
+Linux CI and Google Colab. See [docs/dependencies.md](docs/dependencies.md).
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest                             # unit tests
+uv sync --extra cpu        # or --extra cu126 with an NVIDIA GPU
+uv run pytest              # unit tests
 ```
 
-On Colab, clone the repository, run `pip install -e .`, mount Google Drive for
-`data/` and `checkpoints/`, then call the same `scripts/` entry points used locally.
+On Colab, clone the repository, run `uv sync --frozen --extra cu126 --no-dev`,
+mount Google Drive for `data/` and `checkpoints/`, then run the same `scripts/`
+entry points through `uv run` (details in docs/dependencies.md).
 
 ### Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to
 `main` and every pull request targeting `main`:
 
-1. Tests on Python **3.10** (the minimum in `pyproject.toml`) and **3.12**, on
-   Ubuntu.
-2. Installs the package with its `dev` extra from a copy of the committed files
-   outside the checkout, so setuptools' `build/` and `*.egg-info` never land in
-   the repository. PyTorch comes from the CPU-only wheel index, because runners
-   have no GPU.
-3. Runs `pytest` with bytecode writing and the pytest cache turned off.
-4. Fails if the run left any modified, untracked or ignored file in the checkout.
+1. **Lock check** (one job): `uv lock --check` fails if `pyproject.toml`
+   changed without regenerating `uv.lock`.
+2. **Tests** on Python **3.10** (the minimum) and **3.12** (Colab), on Ubuntu:
+   - installs the exact locked versions with `uv sync --frozen --extra cpu`
+     (CPU-only PyTorch, because runners have no GPU) into a venv outside the
+     checkout;
+   - installs `oilspill` from a copy of the committed files outside the
+     checkout, so setuptools' `build/` and `*.egg-info` never land in the
+     repository;
+   - verifies the environment matches the lock (`uv sync --check --inexact`);
+   - runs `pytest` with bytecode writing and the pytest cache turned off;
+   - fails if the run left any modified, untracked or ignored file in the
+     checkout.
 
 The workflow has read-only repository access (`permissions: contents: read`),
 does not keep the checkout's Git credentials, and pins third-party actions to
-commit SHAs. Pip downloads are cached by `actions/setup-python` outside the
-repository.
+commit SHAs. uv's download cache is kept outside the repository and keyed on
+`uv.lock`.
 
 To run the same checks locally (in a virtual environment outside the repo):
 
 ```bash
-export PYTHONDONTWRITEBYTECODE=1
-pip install ".[dev]" --extra-index-url https://download.pytorch.org/whl/cpu
-python -m pytest -v -p no:cacheprovider
+export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=../oilspill-venv
+uv lock --check
+uv sync --frozen --extra cpu
+uv run --frozen python -m pytest -v -p no:cacheprovider
 git status --porcelain --ignored --untracked-files=all   # should print nothing new
 ```
+
+Note: that local `uv sync` installs `oilspill` in editable mode, which writes
+`src/oilspill.egg-info/` (git-ignored). CI avoids this by installing from a copy.
 
 CI does not run training or touch datasets, Colab or Google Drive.
 

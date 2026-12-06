@@ -1,5 +1,6 @@
-# Continuous integration: install the package and run the test suite.
-# See README section "Continuous integration" for details.
+# Continuous integration: verify the lock file, install the locked CPU
+# environment and run the test suite.
+# See README section "Continuous integration" and docs/dependencies.md.
 name: CI
 
 on:
@@ -20,21 +21,43 @@ concurrency:
 env:
   # Keep the checkout free of generated files.
   PYTHONDONTWRITEBYTECODE: "1"
-  # CPU-only PyTorch wheels: CI runners have no GPU, and the default Linux
-  # wheels pull in several GB of CUDA libraries.
-  PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
-  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Same uv release that produced uv.lock (see docs/dependencies.md).
+  UV_VERSION: "0.12.9"
 
 jobs:
+  lock:
+    name: uv.lock matches pyproject.toml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      # Fails if pyproject.toml changed without re-running `uv lock`.
+      - name: Verify lock file is up to date
+        run: uv lock --check
+
   test:
     name: pytest (Python ${{ matrix.python-version }})
+    needs: lock
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Oldest version allowed by pyproject.toml (requires-python >=3.10) and a current one.
+        # Oldest version allowed by pyproject.toml and the Colab version.
         python-version: ["3.10", "3.12"]
+    env:
+      # Virtual environment outside the checkout.
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/../venv
 
     steps:
       - name: Check out repository
@@ -43,24 +66,45 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
+        id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          # The uv cache lives outside the checkout; keyed on the lock file.
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Exact versions from uv.lock (--frozen never re-resolves). CPU-only
+      # PyTorch keeps CI light: runners have no GPU.
+      - name: Install locked dependencies (CPU)
+        run: >-
+          uv sync --frozen --extra cpu --no-install-project
+          --python "${{ steps.python.outputs.python-path }}"
 
       # Build from a copy of the committed files outside the checkout, so
       # setuptools' build/ and *.egg-info folders never land in the repository.
-      - name: Install package with test dependencies
+      - name: Install the oilspill package
         run: |
-          python -m pip install --upgrade pip
           pkg="$RUNNER_TEMP/oilspill-src"
           mkdir -p "$pkg"
           git archive HEAD | tar -x -C "$pkg"
-          python -m pip install "$pkg[dev]"
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps "$pkg"
+
+      - name: Verify environment matches uv.lock
+        run: uv sync --frozen --extra cpu --no-install-project --check
+
+      - name: Show key package versions
+        run: >-
+          uv pip list --python "$UV_PROJECT_ENVIRONMENT"
+          | grep -Ei '^(numpy|opencv-python-headless|pillow|rasterio|shapely|torch|torchvision|pytest) '
 
       - name: Run tests
-        run: python -m pytest -v -p no:cacheprovider
+        run: uv run --frozen --no-sync python -m pytest -v -p no:cacheprovider
 
       - name: Check that the checkout is still clean
         run: |
