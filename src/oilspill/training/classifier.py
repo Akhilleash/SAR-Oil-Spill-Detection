@@ -193,7 +193,7 @@ def train_classifier(
             scaler.step(optimizer)
             scaler.update()
             global_step += 1
-            loss_sum += float(loss) * len(y)
+            loss_sum += float(loss.detach()) * len(y)
             correct += int((logits.argmax(dim=1) == y).sum())
             seen += len(y)
         lr = optimizer.param_groups[0]["lr"]

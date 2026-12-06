@@ -62,10 +62,65 @@ uv run python scripts/predict_image.py --model <run folder>/best_model.pt patch.
 `predict_image.py` prints the predicted class, its confidence and both class
 probabilities.
 
-## Results
+## Results (Colab Tesla T4, 2026-12-06)
 
-Not trained yet. Test-split results will be copied here from
-`metrics_test.json` after the Colab run.
+One training run, seed 42, code at commit `8a7386c`. All numbers below were
+printed by `scripts/train_classifier.py` and `scripts/evaluate_classifier.py`
+in that run; the outputs are in `MyDrive/oilspill/runs/dartis_resnet50_seed42/`
+(`history.json`, `metrics_test.json`, `metrics_val.json`,
+`confusion_matrix_test.png`, `predictions_test.csv`).
+
+**Training.** Early stopping ended the run after 16 of 20 epochs (about 31 s
+per epoch, at most 3.1 GiB of GPU memory). The best validation epoch was
+**11** (validation macro F1 0.952, validation loss 0.138), and that model was
+used for everything below. Training accuracy reached 0.99, about 4 points
+above validation, so the model fits the training set more closely than new
+data, as expected for 2554 training patches.
+
+| Epoch | Train loss | Val loss | Val acc | Val macro F1 |
+|---|---|---|---|---|
+| 1 | 0.373 | 0.246 | 0.901 | 0.895 |
+| 3 | 0.136 | 0.169 | 0.947 | 0.944 |
+| 6 | 0.071 | 0.157 | 0.949 | 0.946 |
+| 9 | 0.041 | 0.146 | 0.951 | 0.948 |
+| **11** | **0.030** | **0.138** | **0.954** | **0.952** |
+| 16 | 0.013 | 0.159 | 0.954 | 0.952 |
+
+**Test split** (555 patches from 84 Sentinel-1 datatakes never seen in training or
+model selection; evaluated once, after training):
+
+| Metric | Value |
+|---|---|
+| Accuracy | **0.959** (532 / 555; 95% Wilson interval 0.939 – 0.972) |
+| Macro F1 | 0.956 |
+| ROC-AUC (oil) | 0.991 |
+
+| Class | Precision | Recall | F1 | Patches |
+|---|---|---|---|---|
+| no_oil | 0.966 | 0.968 | 0.967 | 349 |
+| oil | 0.946 | 0.942 | 0.944 | 206 |
+
+Confusion matrix (rows: true, columns: predicted):
+
+| | pred no_oil | pred oil |
+|---|---|---|
+| **no_oil** | 338 | 11 (false alarms) |
+| **oil** | 12 (missed slicks) | 194 |
+
+Validation (546 patches, used for choosing the epoch, so slightly optimistic):
+accuracy 0.954, macro F1 0.952, ROC-AUC 0.991; oil precision 0.927, recall
+0.958.
+
+**What this means.** On held-out Sentinel-1 passes, about 1 in 17 oil patches
+is missed (recall 0.942) and about 1 in 32 look-alike / clean patches is
+flagged as oil (3.2 % false-alarm rate). Test and validation agree within
+about half a point, which suggests the epoch choice did not overfit
+validation. With 206 oil test patches the uncertainty is a few points (95%
+interval for oil recall 0.901 – 0.966), and this is a single run with one seed.
+
+The two example predictions printed at the end of the notebook run
+(`ow-0001`, `nw-0001-00-000001`) were training patches, so they only show
+that prediction works, not how well. The notebook now uses test patches.
 
 ## Limitations
 
@@ -74,3 +129,6 @@ Not trained yet. Test-split results will be copied here from
 - DARTIS covers the Eastern Mediterranean in 2019; performance elsewhere is
   unknown.
 - The classifier sees one patch; it does not locate the slick within it.
+- Patches were cut by the DARTIS authors; the model has not been tested on
+  whole scenes or on patches cut by this project's own pipeline.
+- Single run and seed: no measure of run-to-run variation yet.
