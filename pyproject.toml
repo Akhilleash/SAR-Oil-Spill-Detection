@@ -7,8 +7,9 @@ name = "oilspill"
 version = "0.1.0"
 description = "Coastal oil spill detection from Sentinel-1 SAR imagery"
 readme = "README.md"
-# Tested on 3.10 (minimum) and 3.12 (Google Colab). Capped so the lock file
-# never covers interpreters that CI does not test.
+# Tested on 3.10 (minimum) and 3.12. The Colab worker uses a uv-managed 3.12
+# rather than Colab's system Python (3.13). Capped so the lock file never
+# covers interpreters that CI does not test.
 requires-python = ">=3.10,<3.13"
 # Compatible ranges only. Exact versions live in uv.lock (see docs/dependencies.md).
 dependencies = [
@@ -26,11 +27,19 @@ dependencies = [
 # torch 2.14.x is the newest line with wheels for Python 3.10 and CUDA 12.6.
 # torchvision is pinned exactly because 0.29.2 exists only as a CPU build;
 # this keeps CPU (CI) and CUDA (Colab) on the same torchvision release.
+#   cpu   - CI and machines without an NVIDIA GPU
+#   cu130 - CUDA 13.0, needs NVIDIA driver >= 580 (Google Colab ships
+#           torch 2.14.1+cu130 as of 2026-12)
+#   cu126 - CUDA 12.6, for older drivers (>= 525)
 cpu = [
     "torch>=2.14,<2.15",
     "torchvision==0.29.1",
 ]
 cu126 = [
+    "torch>=2.14,<2.15",
+    "torchvision==0.29.1",
+]
+cu130 = [
     "torch>=2.14,<2.15",
     "torchvision==0.29.1",
 ]
@@ -58,16 +67,18 @@ environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
     "sys_platform == 'win32' and platform_machine == 'AMD64'",
 ]
-conflicts = [[{ extra = "cpu" }, { extra = "cu126" }]]
+conflicts = [[{ extra = "cpu" }, { extra = "cu126" }, { extra = "cu130" }]]
 
 [tool.uv.sources]
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
+    { index = "pytorch-cu130", extra = "cu130" },
 ]
 torchvision = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cu126" },
+    { index = "pytorch-cu130", extra = "cu130" },
 ]
 
 [[tool.uv.index]]
@@ -80,6 +91,11 @@ name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -89,3 +105,17 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Explicit rule set (CI runs `ruff check`), so a newer ruff release cannot
+# silently change what is enforced. Correctness rules plus the security rules
+# that matter for the job worker: no shell commands, eval/exec, unsafe YAML
+# loaders or pickle.
+select = [
+    "E4", "E7", "E9", "F",
+    "S102", "S301", "S307", "S506", "S602", "S604", "S605", "S606", "S609",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Colab cells keep related imports on one line for readability.
+"notebooks/*.ipynb" = ["E401"]

@@ -8,6 +8,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual runs on any branch (Actions tab -> CI -> Run workflow).
+  workflow_dispatch:
 
 # Least privilege: the workflow only needs to read the repository.
 permissions:
@@ -44,6 +46,22 @@ jobs:
       # Fails if pyproject.toml changed without re-running `uv lock`.
       - name: Verify lock file is up to date
         run: uv lock --check
+
+      # Reads only uv.lock (nothing is downloaded or installed). The CPU build
+      # must not pull NVIDIA libraries, and each CUDA extra must resolve to its
+      # own PyTorch build, so adding a CUDA extra cannot break CPU CI.
+      - name: Check PyTorch extras in the lock
+        run: |
+          set -euo pipefail
+          cpu="$(uv export --frozen --no-dev --extra cpu --no-hashes)"
+          if grep -Eq '^(nvidia|cuda)' <<<"$cpu"; then
+            echo "::error::the cpu extra pulls CUDA packages"; exit 1
+          fi
+          grep -Eq '^torch==[0-9.]+\+cpu ' <<<"$cpu"
+          for extra in cu126 cu130; do
+            uv export --frozen --no-dev --extra "$extra" --no-hashes | grep -Eq "^torch==[0-9.]+\+${extra} "
+            echo "$extra: ok"
+          done
 
   test:
     name: pytest (Python ${{ matrix.python-version }})
@@ -105,6 +123,16 @@ jobs:
           uv pip list --python "$UV_PROJECT_ENVIRONMENT"
           | grep -Ei '^(numpy|opencv-python-headless|pillow|rasterio|shapely|torch|torchvision|pytest) '
 
+      # Rule set is pinned in pyproject.toml ([tool.ruff.lint]).
+      - name: Lint (ruff)
+        run: uv run --frozen --no-sync ruff check --no-cache .
+
+      - name: Check the Colab worker notebook
+        run: uv run --frozen --no-sync python scripts/check_notebook.py
+
+      # Includes the job-queue security tests. They use an in-memory GitHub,
+      # temporary folders for Drive and CPU PyTorch: no token, Drive, Colab
+      # or GPU is needed.
       - name: Run tests
         run: uv run --frozen --no-sync python -m pytest -v -p no:cacheprovider
 
