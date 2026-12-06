@@ -8,4 +8,5 @@ splits:
     val: 0.15
     test: 0.15
   stratify_by_label: false   # set true for image-label datasets (oil vs look-alike)
+  group_size_bands: 0        # >1: also balance group (scene) sizes across splits
   use_official: true         # keep the dataset's own split if it ships one
