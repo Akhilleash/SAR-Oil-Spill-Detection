@@ -1,0 +1,5 @@
+# Settings for inspect_dataset jobs (oilspill.cli.inspect_dataset).
+inspect:
+  samples_per_type: 5     # files sampled per (folder, extension)
+  seed: 0
+  find_duplicates: true   # hash images to find byte-identical files

@@ -12,32 +12,37 @@ One lock file serves every environment:
 
 - **Platforms:** Linux x86_64 (CI, Google Colab) and Windows x86_64 (local
   development), set by `[tool.uv] environments`. macOS is not locked.
-- **Python:** `>=3.10,<3.13`. CI tests 3.10 (the minimum) and 3.12 (the Colab
-  version). The cap keeps the lock from covering interpreters nobody tests.
+- **Python:** `>=3.10,<3.13`. CI tests 3.10 (the minimum) and 3.12. Colab's
+  system Python is 3.13, so the Colab worker uses a uv-managed 3.12 instead,
+  matching CI. The cap keeps the lock from covering interpreters nobody tests.
 - **One version per package:** `fork-strategy = "fewest"` makes uv pick, where
   possible, a single version that works on every supported Python, instead of
   the newest per Python. Currently every package has exactly one locked version
   (e.g. numpy 2.2.6, rasterio 1.4.4), so 3.10 and 3.12 runs use identical
   libraries. The only intended split is the PyTorch hardware build below.
 
-### PyTorch: one release, two builds
+### PyTorch: one release, three builds
 
 PyTorch's wheel depends on the hardware, so it is chosen with an extra.
-Exactly one must be selected; uv refuses both at once.
+Exactly one must be selected; uv refuses two at once.
 
 | Extra | Source index | Locked | Used by |
 |-------|--------------|--------|---------|
 | `cpu` | `download.pytorch.org/whl/cpu` | torch 2.14.1+cpu, torchvision 0.29.1+cpu | CI, laptops without NVIDIA GPU |
-| `cu126` | `download.pytorch.org/whl/cu126` | torch 2.14.1+cu126, torchvision 0.29.1+cu126 | Google Colab, NVIDIA GPUs |
+| `cu130` | `download.pytorch.org/whl/cu130` | torch 2.14.1+cu130, torchvision 0.29.1+cu130 | Google Colab (driver supports CUDA 13), NVIDIA driver ≥ 580 |
+| `cu126` | `download.pytorch.org/whl/cu126` | torch 2.14.1+cu126, torchvision 0.29.1+cu126 | NVIDIA drivers supporting CUDA 12.x (≥ 525) |
 
 Why these versions (checked against the PyTorch wheel indexes on 2026-12-06):
 
 - torch 2.15.0 has no Python 3.10 wheels and no CUDA 12.6 build. **2.14.1 is
   the newest release available for both Python 3.10 and 3.12 on CPU and CUDA 12.6.**
-- CUDA 12.6 was chosen over 13.0 because CUDA 13 wheels need a newer NVIDIA
-  driver (R580+). CUDA 12.x wheels run on any R525+ driver. *Not yet verified
-  on a Colab GPU: check `nvidia-smi` and `torch.cuda.is_available()` on the
-  first Colab run.*
+- **Colab** (per Google's published runtime list, `googlecolab/backend-info`,
+  updated 2026-12-04): Ubuntu 24.04, Python 3.13, CUDA 13.0 toolkit, and its
+  own preinstalled torch 2.14.1+cu130. So `cu130` is the matching build, with
+  the same torch and torchvision releases as CI. The worker picks the extra
+  at runtime from `nvidia-smi`: `cu130` if the driver supports CUDA ≥ 13.0,
+  otherwise `cu126` if ≥ 12.0, otherwise it stops with a diagnostic.
+  *Not yet verified on a real Colab GPU.*
 - torchvision is pinned to `==0.29.1` because 0.29.2 exists only as a CPU
   build; the pin keeps CI and Colab on the same torchvision release.
 - The PyTorch indexes are `explicit`: only torch and torchvision come from
@@ -48,7 +53,7 @@ Why these versions (checked against the PyTorch wheel indexes on 2026-12-06):
 ### Local development (Windows or Linux)
 
 ```bash
-uv sync --extra cpu          # or --extra cu126 on a machine with an NVIDIA GPU
+uv sync --extra cpu          # or --extra cu130 / cu126 on a machine with an NVIDIA GPU
 uv run pytest
 ```
 
@@ -58,21 +63,21 @@ Use `--frozen` to install from the lock without re-resolving.
 
 ### Google Colab
 
-Colab ships its own PyTorch and many other packages. To get the same versions
-as everywhere else, install into a separate environment from the same lock and
-run project code through `uv run`:
+Use the worker notebook, `notebooks/colab_worker.ipynb` (see
+`docs/colab_worker_setup.md`). It never uses Colab's preinstalled packages. It
+installs the locked versions into separate environments with
+`uv sync --frozen --no-dev --extra <cu130|cu126>` on a uv-managed Python 3.12,
+and runs everything through `uv run`. The lock file is never modified at
+runtime. The first install on a fresh runtime downloads roughly 3 GB of CUDA
+wheels.
 
-```python
-!pip install -q uv==0.12.9
-!git clone https://github.com/Akhilleash/SAR-Oil-Spill-Detection.git
-%cd SAR-Oil-Spill-Detection
-!uv sync --frozen --extra cu126 --no-dev
-!uv run --frozen python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-```
+**Differences between CPU CI and the GPU runtime:**
+- the PyTorch build: `+cpu` vs `+cu130`/`+cu126`;
+- NVIDIA runtime packages (`nvidia-*`, `cuda-toolkit`, `cuda-bindings`), which
+  only the CUDA extras install;
+- the Python patch version.
 
-Training and evaluation scripts are then run as `!uv run --frozen python scripts/<script>.py ...`.
-The planned Colab worker (`docs/automation_design.md`) runs jobs the same way.
-The first install on a fresh runtime downloads roughly 3 GB of CUDA wheels.
+Every other package is the same locked version.
 
 ### CI
 

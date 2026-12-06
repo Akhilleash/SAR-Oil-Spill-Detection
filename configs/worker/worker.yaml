@@ -1,0 +1,31 @@
+# Colab worker policy. The worker reads this file from its own checkout of the
+# base branch, never from a job's commit, so a job cannot change its own rules.
+# Changing it goes through a normal reviewed pull request.
+worker:
+  repo: Akhilleash/SAR-Oil-Spill-Detection
+  base_branch: main            # job commits must be reachable from this branch
+
+  # GitHub logins allowed to open job issues / to approve them (label `queued`).
+  submitters: [Akhilleash]
+  approvers: [Akhilleash]
+
+  # Dataset IDs a job may name; each maps to <drive_root>/datasets/<id>/.
+  datasets: [dartis, m4d]
+
+  # Config files a job may use, per job type (path prefixes inside the repo).
+  config_prefixes:
+    inspect_dataset: [configs/inspect/]
+    train: [configs/experiment/]
+    evaluate: [configs/experiment/]
+    predict: [configs/experiment/]
+
+  poll_seconds: 60             # how often to look for queued jobs
+  heartbeat_seconds: 120       # lease + status-comment refresh while a job runs
+  stale_after_minutes: 30      # no heartbeat for this long => job is stale
+  max_attempts: 3              # stale recoveries before the job is marked failed
+  claim_settle_seconds: 10     # wait before confirming a claim (duplicate guard)
+  max_runtime_hours: 11.5      # hard stop per attempt (Colab sessions are time-limited)
+  log_tail_lines: 40           # log lines posted to GitHub on failure
+
+  gpu_extra: auto              # auto | cu130 | cu126  (chosen from nvidia-smi)
+  python_version: "3.12"       # uv-managed interpreter, matching CI

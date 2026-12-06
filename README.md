@@ -6,9 +6,10 @@ An AI system that finds candidate oil spills in Sentinel-1 SAR imagery, tells
 real spills apart from look-alikes (low wind areas, biogenic films, rain cells
 and similar), and shows the results on a web dashboard.
 
-> **Status: Phase 1 tooling in place** (inspection, manifests, leakage-safe splits).
-> No datasets have been acquired yet, and there are no dataset readers,
-> trained models, predictions or metrics. Every number that appears in this project
+> **Status: Phase 2 infrastructure in place.** Phase 1 data tooling, CI with
+> locked dependencies, and a GitHub-issue job queue with a Colab GPU worker
+> (not yet run on a real Colab GPU). No datasets have been acquired yet, and
+> there are no dataset readers, trained models, predictions or metrics. Every number that appears in this project
 > later must come from a run you can reproduce, logged under `experiments/`.
 
 ---
@@ -132,17 +133,19 @@ uv sync --extra cpu        # or --extra cu126 with an NVIDIA GPU
 uv run pytest              # unit tests
 ```
 
-On Colab, clone the repository, run `uv sync --frozen --extra cu126 --no-dev`,
-mount Google Drive for `data/` and `checkpoints/`, then run the same `scripts/`
-entry points through `uv run` (details in docs/dependencies.md).
+GPU work runs on Google Colab through the job queue below. Colab is not used
+directly for ad-hoc training.
 
 ### Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to
-`main` and every pull request targeting `main`:
+`main`, every pull request targeting `main`, and manually on any branch
+(*Actions → CI → Run workflow*):
 
 1. **Lock check** (one job): `uv lock --check` fails if `pyproject.toml`
-   changed without regenerating `uv.lock`.
+   changed without regenerating `uv.lock`. It also checks, from the lock
+   alone, that the `cpu` extra pulls no CUDA packages and that `cu126` and
+   `cu130` each resolve to their own PyTorch build.
 2. **Tests** on Python **3.10** (the minimum) and **3.12** (Colab), on Ubuntu:
    - installs the exact locked versions with `uv sync --frozen --extra cpu`
      (CPU-only PyTorch, because runners have no GPU) into a venv outside the
@@ -151,7 +154,13 @@ entry points through `uv run` (details in docs/dependencies.md).
      checkout, so setuptools' `build/` and `*.egg-info` never land in the
      repository;
    - verifies the environment matches the lock (`uv sync --check --inexact`);
-   - runs `pytest` with bytecode writing and the pytest cache turned off;
+   - runs `ruff check` (rule set pinned in `pyproject.toml`: correctness
+     rules plus no shell, `eval`, pickle or unsafe YAML loaders);
+   - checks the Colab worker notebook's structure (`scripts/check_notebook.py`:
+     valid JSON, no saved outputs, cells compile, token only from Colab Secrets);
+   - runs `pytest` with bytecode writing and the pytest cache turned off,
+     including the job-queue security tests (fake GitHub, temporary "Drive",
+     CPU PyTorch: no token, Drive, Colab or GPU);
    - fails if the run left any modified, untracked or ignored file in the
      checkout.
 
@@ -166,6 +175,8 @@ To run the same checks locally (in a virtual environment outside the repo):
 export PYTHONDONTWRITEBYTECODE=1 UV_PROJECT_ENVIRONMENT=../oilspill-venv
 uv lock --check
 uv sync --frozen --extra cpu
+uv run --frozen ruff check --no-cache .
+uv run --frozen python scripts/check_notebook.py
 uv run --frozen python -m pytest -v -p no:cacheprovider
 git status --porcelain --ignored --untracked-files=all   # should print nothing new
 ```
@@ -177,18 +188,37 @@ CI does not run training or touch datasets, Colab or Google Drive.
 
 ## 7. Roadmap
 
-Training is meant to run through a GitHub-issue job queue served by a Colab
-GPU worker. See [docs/automation_design.md](docs/automation_design.md) (proposed).
+### GPU jobs (GitHub Issues → Colab → Google Drive)
+
+Training, evaluation, prediction and dataset inspection run as **jobs**:
+
+1. `uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/default.yaml`
+   opens an issue labelled `pending-approval`, pinned to a commit on `main`.
+2. **You approve** by relabelling it `queued`.
+3. A Colab worker that you start (`notebooks/colab_worker.ipynb`) claims the
+   job. It runs a fixed entry point at that exact commit in the locked CUDA
+   environment, writes everything to Google Drive (`oilspill/runs/<job_id>/`)
+   and reports status, metrics or the log tail back on the issue.
+4. Interrupted jobs are re-queued after 30 minutes without a heartbeat and
+   resume from their newest checkpoint.
+
+Colab is not always on: jobs wait in the queue until you start the worker.
+Issue content is treated as untrusted data and never executed.
+
+- Setup and operation: [docs/colab_worker_setup.md](docs/colab_worker_setup.md)
+- Design and security model: [docs/automation_design.md](docs/automation_design.md)
+
 
 
 | Phase | Scope |
 |-------|-------|
-| 0 | Scaffolding and README *(done)* |
+| 0 | Scaffolding and README *(done)*; CI and locked dependencies *(done)* |
 | 1 | Dataset acquisition, format inspection, readers, leakage-safe splits *(tooling done; waiting on data)* |
-| 2 | SAR preprocessing and tiling |
-| 3 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
-| 4 | Stage 1: U-Net segmentation (M4D, if access is granted) |
-| 5 | End-to-end inference pipeline and evaluation |
-| 6 | FastAPI backend + PostGIS |
-| 7 | React + TypeScript dashboard |
-| 8 | Hardening: tests, documentation, deployment |
+| 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(implemented; first real Colab GPU run pending)* |
+| 3 | SAR preprocessing and tiling |
+| 4 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
+| 5 | Stage 1: U-Net segmentation (M4D, if access is granted) |
+| 6 | End-to-end inference pipeline and evaluation |
+| 7 | FastAPI backend + PostGIS |
+| 8 | React + TypeScript dashboard |
+| 9 | Hardening: tests, documentation, deployment |
