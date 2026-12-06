@@ -1,0 +1,13 @@
+# Split settings for DARTIS. Used by scripts/make_splits.py.
+# DARTIS has no official split. Groups are Sentinel-1 datatakes (passes), so
+# every patch of one pass, oil or look-alike, lands in the same split.
+splits:
+  seed: 42
+  # Target fractions of SAMPLES; assignment is by group, so actual fractions
+  # are approximate.
+  fractions:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  stratify_by_label: true    # balance oil / no_oil across splits
+  use_official: true         # no effect: DARTIS ships no split

@@ -27,12 +27,13 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
-import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from oilspill.data.voc import parse_xml_safely
 
 RASTER_EXTS = {".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp"}
 # .tab: PANGAEA tab-delimited data tables (they start with a /* ... */ header).
@@ -40,7 +41,6 @@ TEXT_EXTS = {".json", ".geojson", ".xml", ".txt", ".csv", ".tab", ".yaml", ".yml
 NUMPY_EXTS = {".npy"}
 MAX_UNIQUE_REPORTED = 32
 MAX_EXAMPLES = 10  # example paths listed per finding
-MAX_XML_BYTES = 5 * 1024 * 1024  # annotation files larger than this are not parsed
 NO_PREFIX = "<none>"
 
 
@@ -169,21 +169,6 @@ def _fmt(v: float) -> str:
     return str(int(v)) if v == int(v) else str(v)
 
 
-def _parse_xml(path: Path) -> tuple[ET.Element | None, str | None]:
-    """Parse an annotation file defensively: size-capped and without DTDs."""
-    if path.stat().st_size > MAX_XML_BYTES:
-        return None, f"larger than {MAX_XML_BYTES // (1024 * 1024)} MB; not parsed"
-    data = path.read_bytes()
-    # Annotation files have no reason to declare a DTD; refusing them rules out
-    # entity-expansion tricks regardless of the XML library version.
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        return None, "contains a DTD or entity declaration; not parsed"
-    try:
-        return ET.fromstring(data), None
-    except ET.ParseError as e:
-        return None, f"ParseError: {e}"
-
-
 def summarise_pascal_voc(
     root: Path, files: list[Path], prefix_separator: str | None = None
 ) -> dict[str, Any] | None:
@@ -215,7 +200,7 @@ def summarise_pascal_voc(
 
     for p in xmls:
         rel = p.relative_to(root).as_posix()
-        node, err = _parse_xml(p)
+        node, err = parse_xml_safely(p)
         if node is None:
             unreadable += 1
             note("unreadable_xml", rel, err or "")
