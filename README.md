@@ -192,7 +192,7 @@ CI does not run training or touch datasets, Colab or Google Drive.
 
 Training, evaluation, prediction and dataset inspection run as **jobs**:
 
-1. `uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/default.yaml`
+1. `uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/dartis.yaml`
    opens an issue labelled `pending-approval`, pinned to a commit on `main`.
 2. **You approve** by relabelling it `queued`.
 3. A Colab worker that you start (`notebooks/colab_worker.ipynb`) claims the

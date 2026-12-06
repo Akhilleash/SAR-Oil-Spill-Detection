@@ -1,0 +1,9 @@
+# Settings for inspect_dataset jobs on DARTIS (oilspill.cli.inspect_dataset).
+# DARTIS (PANGAEA, doi:10.1594/PANGAEA.980773) is published without folders:
+# the subset is the filename part before the first "-" (ow, oc, nw, nc), so
+# files are also sampled per prefix to see every subset. See docs/datasets.md.
+inspect:
+  samples_per_type: 5     # files sampled per (folder, prefix, extension)
+  seed: 0
+  find_duplicates: true   # hash images to find byte-identical files
+  prefix_separator: "-"
