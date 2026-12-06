@@ -1,8 +1,10 @@
 # GPU job automation: design
 
-Status: **implemented (Phase 2), not yet run on a real Colab GPU.** Everything
-below is covered by unit tests with a fake GitHub and a temporary folder
-standing in for Google Drive. Setup steps are in
+Status: **implemented (Phase 2).** Everything below is covered by unit tests
+with a fake GitHub and a temporary folder standing in for Google Drive. The
+Colab GPU environment, Drive mounting and GitHub sign-in were validated on a
+real Colab Tesla T4 on 2026-12-06 (results in the setup guide's *Validation
+record*); no job has run on Colab yet. Setup steps are in
 [colab_worker_setup.md](colab_worker_setup.md).
 
 ```
@@ -171,7 +173,8 @@ not an approver can still add `queued`, and the job is then rejected
 **CPU CI vs GPU runtime.** Both use the same `uv.lock`. The differences:
 - the PyTorch build: `+cpu` in CI, `+cu130` or `+cu126` on Colab;
 - NVIDIA runtime libraries, which only the CUDA builds install;
-- the Python patch version (CI's `setup-python` vs uv-managed 3.12 on Colab).
+- the Python patch version (CI's `setup-python` 3.12 vs the 3.12 uv finds on
+  Colab: the runtime's system Python 3.12.3 in the first validation).
 
 All other packages are identical. Colab's preinstalled packages (Python 3.13,
 torch 2.14.1+cu130) are not used by jobs.

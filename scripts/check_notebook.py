@@ -75,6 +75,11 @@ def check(path: Path = DEFAULT) -> list[str]:
         'DRIVE_ROOT = "/content/drive/MyDrive/oilspill"': "Drive root changed; update the docs too",
         '("datasets", "runs", "worker")': "Drive folders must match oilspill.jobs.layout",
         '"worker" / "STOP"': "STOP file path must match DriveLayout.stop_file()",
+        # Colab does not display output a subprocess writes directly; the
+        # self-test results are the evidence of a working GPU, so they must
+        # be printed through show().
+        'show(["uv", "run", "--frozen", "--no-sync", "python", "-m", "oilspill.jobs.gpu"]':
+            "the CUDA self-test output must be shown in the cell (run it via show())",
     }
     for needle, why in required.items():
         if needle not in all_code:

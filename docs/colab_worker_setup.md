@@ -63,17 +63,30 @@ are listed in `configs/worker/worker.yaml` (`dartis`, `m4d`).
 ## Running the worker
 
 1. In Colab, choose *Runtime → Change runtime type → GPU (e.g. T4)*, then connect.
-2. Run all cells (*Runtime → Run all*). Each step stops with an explanation if
-   something is wrong:
-   - **No GPU:** the runtime type isn't a GPU.
-   - **Missing secret:** `GITHUB_TOKEN` isn't set or doesn't have notebook access.
-   - **CUDA unusable:** the GPU check in step 7 failed.
-3. Step 7 prints the GPU name, driver and maximum CUDA version, the chosen
-   PyTorch build (`cu130` or `cu126`), the torch and CUDA versions, and a GPU
-   smoke test. **Keep this output the first time:** it's the evidence that
-   Colab GPU compatibility actually works.
-4. Step 8 runs the worker. Keep the browser tab open. Colab ends idle sessions
-   and caps total session time, depending on your plan.
+   If Colab warns that the notebook was not authored by Google, choose *Run anyway*.
+2. Run the cells in order. *Runtime → Run all* works too, but note that it
+   also **starts the worker** (step 8). To check the setup without starting
+   the worker, run steps 1–7 one at a time. Each step stops with an
+   explanation if something is wrong:
+   - **No GPU** (step 2): the runtime type isn't a GPU.
+   - **Drive** (step 3): a Google pop-up asks for permission to access your
+     Drive. Approve it with the account that should hold `oilspill/`;
+     *Run all* waits until you do.
+   - **Missing secret** (step 4): `GITHUB_TOKEN` isn't set or doesn't have
+     notebook access. Colab may also ask you to grant the notebook access.
+   - **Clone failed** (step 5): the token is wrong, expired or lacks Contents
+     read access.
+   - **CUDA unusable** (step 7): the self-test failed; its reason is printed
+     above the error.
+3. Step 2 prints `nvidia-smi` and the driver's maximum CUDA version. Step 7
+   prints the chosen PyTorch build (`cu130` or `cu126`), the install, then the
+   self-test: Python, torch and CUDA versions, cuDNN, `CUDA usable`, the GPU
+   and a matrix-multiplication smoke test (`matmul sum = 1073741824`).
+   The first run of step 7 downloads several GB (5–10 minutes).
+4. Step 8 runs the worker. It prints the GPU, the PyTorch build and
+   `worker … polling <repo> as <your login>` (GitHub sign-in worked), then
+   stays quiet until a job arrives. Keep the browser tab open. Colab ends
+   idle sessions and caps total session time, depending on your plan.
 
 **Stopping the worker:**
 - **Graceful:** create an empty file `oilspill/worker/STOP` in Drive. The worker
@@ -150,9 +163,31 @@ uv run python scripts/job_status.py --state all
 ## Current limitations
 
 - `train`, `evaluate` and `predict` are placeholders until model code exists.
-- Not yet run on a real Colab GPU. The CUDA build choice is based on Colab's
-  published runtime list (driver with CUDA 13.0, torch 2.14.1+cu130) and the
-  `nvidia-smi` check.
+- Validated on one Colab GPU type (see below). Not yet exercised by a real
+  job: the token's write access (comments, labels), the worker's Drive writes,
+  claiming, heartbeats and reporting.
 - Run one worker at a time. Duplicate protection is strong but not strictly
   guaranteed on Google Drive.
 - See *Known limitations* in the design document for the security assumptions.
+
+## Validation record
+
+**2026-12-06, first real Colab GPU run** (notebook at `main` `30801c8`;
+steps 1–7, then step 8 started and interrupted with no jobs queued):
+
+| Item | Result |
+|---|---|
+| GPU | Tesla T4, 15360 MiB, compute capability 7.5 |
+| NVIDIA driver / max CUDA | 580.82.07 / 13.0 |
+| PyTorch extra chosen | `cu130` (by step 7 and by the worker) |
+| Python (job environment) | 3.12.3 (the runtime's system Python 3.12, which uv used) |
+| torch / torch CUDA / cuDNN | 2.14.1+cu130 / 13.0 / 92400 |
+| `torch.cuda.is_available()` | True |
+| Smoke test | `matmul sum = 1073741824`, exit code 0 |
+| Locked installs | worker and `cu130` environments, exit code 0 |
+| Drive | mounted; `oilspill/{datasets,runs,worker}` created |
+| GitHub | clone with the token; API sign-in; first poll without errors |
+
+At that time steps 6 and 7 did not display their subprocess output in Colab;
+the self-test above was captured by rerunning it in a temporary cell. The
+notebook now prints it directly. Other GPU types (L4, A100) are untested.
