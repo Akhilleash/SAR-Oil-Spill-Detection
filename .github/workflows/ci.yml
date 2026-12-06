@@ -95,8 +95,10 @@ jobs:
           git archive HEAD | tar -x -C "$pkg"
           uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps "$pkg"
 
+      # --inexact: every locked dependency must be installed at its exact
+      # version, but the separately installed oilspill package is allowed.
       - name: Verify environment matches uv.lock
-        run: uv sync --frozen --extra cpu --no-install-project --check
+        run: uv sync --frozen --extra cpu --no-install-project --inexact --check
 
       - name: Show key package versions
         run: >-
