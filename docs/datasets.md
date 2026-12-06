@@ -8,9 +8,12 @@ checking them against the official release and its documentation.
 - **Role:** oil vs. look-alike discrimination (Stage 2 classifier), and oil
   detection with bounding boxes. **Not usable for segmentation:** it has no
   pixel masks, and boxes are never turned into masks.
-- **Status:** not yet downloaded. The facts below come from the publisher's
-  documentation (checked 2026-12-06). Facts about the files themselves are
-  added only after the first inspection job.
+- **Status:** downloaded and on Drive (2026-12-06), and inspected. Facts about
+  the files are in [dataset_reports/dartis.md](dataset_reports/dartis.md).
+  The facts below come from the publisher's documentation (checked
+  2026-12-06); the inspection agreed with every count.
+- **Next:** a reader. Pair each image with its XML by file stem, take
+  `group_id` from the `.tab`, and emit the manifest. No training yet.
 
 ### Source and licence
 - **Dataset:** Yang, Y.-J. and Singha, S. (2025): *Oil slicks, look-alikes and
@@ -40,7 +43,10 @@ checking them against the official release and its documentation.
 - **Layout:** no folders. Files are named by tag (`ow-0001.jpg`,
   `ow-0001.xml`); the subset is the prefix. `configs/inspect/dartis.yaml`
   samples per prefix for this reason.
-- **Data table** (PANGAEA tab-delimited text, expected as `DARTIS_2019.tab`):
+- **Annotation `<filename>` field:** it holds the original patch name, not the
+  file's name (all 1365 XML files). Pair annotations with images by file
+  stem, never by `<filename>`.
+- **Data table** (PANGAEA tab-delimited text, `DARTIS_2019.tab`):
   one row per oil object (oil set) or per patch (no-oil set). Columns include
   subset, JPG and XML file, tag, `patch_name`, product start and end time, the
   Sentinel-1 product ID(s), patch size, patch and object corner coordinates,
@@ -58,21 +64,25 @@ checking them against the official release and its documentation.
 
 ### Acquisition (do once, by hand)
 1. Create a free PANGAEA account and sign in. The bulk download requires it.
-2. On the dataset page (HTML view), download **ZIP** (`allfiles.zip`, all JPG
-   and XML files). Also download *the dataset as tab-delimited text*
-   (UTF-8), and optionally `README.pdf` and `Metadata.txt`.
-3. Record the ZIP's SHA-256 (`Get-FileHash allfiles.zip -Algorithm SHA256`)
-   and the download date here.
+2. On the dataset page (HTML view), download **ZIP** (it saves as
+   `DARTIS_2019_allfiles.zip`, with all JPG and XML files). Also download *the
+   dataset as tab-delimited text* (UTF-8), which saves as `DARTIS_2019.tab`.
+3. Check both SHA-256 values against the provenance table in
+   [dataset_reports/dartis.md](dataset_reports/dartis.md)
+   (`Get-FileHash <file> -Algorithm SHA256`).
 4. Extract the ZIP without renaming or restructuring anything. Don't run the
    authors' `structure_dataset.py`, which renames files.
-5. Upload the extracted files, the `.tab` and the README/metadata unchanged
-   to `MyDrive/oilspill/datasets/dartis/`. Never put them in the repository.
+5. Upload the extracted files and the `.tab` unchanged into a Drive folder
+   named exactly `dartis`: `MyDrive/oilspill/datasets/dartis/`. Windows
+   extracts into `DARTIS_2019_allfiles` by default, and the worker won't find
+   that name (this is why the first job, issue #8, failed). Never put the files
+   in the repository.
 6. Submit the inspection job:
    `uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/dartis.yaml`
 
-**Still to confirm by inspection:** the ZIP's size and internal layout, the
-`.tab` file name, whether any no-oil patch has an XML file, and the XML fields
-and coordinate type.
+**Recorded download (2026-12-06):** `DARTIS_2019_allfiles.zip` and
+`DARTIS_2019.tab`. Sizes and SHA-256 are in the provenance table in
+[dataset_reports/dartis.md](dataset_reports/dartis.md).
 
 ## M4D
 - **Role:** multi-class segmentation (Stage 1), only if pixel masks are provided.

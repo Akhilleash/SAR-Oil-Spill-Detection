@@ -163,9 +163,9 @@ uv run python scripts/job_status.py --state all
 ## Current limitations
 
 - `train`, `evaluate` and `predict` are placeholders until model code exists.
-- Validated on one Colab GPU type (see below). Not yet exercised by a real
-  job: the token's write access (comments, labels), the worker's Drive writes,
-  claiming, heartbeats and reporting.
+- Validated on one Colab GPU type (see below). Real jobs have only been
+  `inspect_dataset` runs so far (see the validation record); training jobs and
+  recovery after a disconnect haven't been tested on Colab yet.
 - Run one worker at a time. Duplicate protection is strong but not strictly
   guaranteed on Google Drive.
 - See *Known limitations* in the design document for the security assumptions.
@@ -207,3 +207,16 @@ This run reused the worker and `cu130` environments left by the first run
 (only `oilspill` itself was reinstalled), so a first-time install has not
 yet been seen printed in the cell. Step 8 was not run. Other GPU types
 (L4, A100) are untested.
+
+**2026-12-06, first real jobs** (worker at `main` `119c511`, Tesla T4):
+
+| Issue | Job | Result |
+|---|---|---|
+| #8 | `inspect_dataset` on `dartis` | `failed`, exit code 3: the Drive folder was named `DARTIS_2019_allfiles`, not `dartis`. Claiming, labels, status and result comments, and the log on Drive all worked. |
+| #9 | `inspect_dataset` on `dartis` | `succeeded` on attempt 1 in 2.8 min; metrics posted, outputs on Drive. See [dataset_reports/dartis.md](dataset_reports/dartis.md). |
+
+Shown working: the approval check (including the `pending-approval` label set
+at issue creation), the token's write access, claiming, heartbeats,
+checkout and environment sync at the job's commit, Drive reads and writes,
+and reporting. Not yet tested: stale-job recovery after a disconnect, the
+STOP file, and training jobs.
