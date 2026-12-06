@@ -1,0 +1,21 @@
+# ResNet-50 oil / no-oil patch classifier on DARTIS (transfer learning).
+# Used by scripts/train_classifier.py and scripts/evaluate_classifier.py.
+experiment: dartis_resnet50
+
+data:
+  split_file: data/splits/dartis_seed42.json   # committed, never changed here
+  image_size: 320        # patches (640x640, some larger) are resized to 320x320
+
+model:
+  pretrained: true       # ImageNet weights (torchvision IMAGENET1K_V2)
+
+train:
+  seed: 42
+  deterministic: true
+  epochs: 20             # upper limit; early stopping usually ends sooner
+  early_stopping_patience: 5   # epochs without a better validation macro F1
+  batch_size: 32         # fits a 15 GB Tesla T4 at 320x320 with mixed precision
+  lr: 1.0e-4             # AdamW, cosine decay over `epochs`
+  weight_decay: 1.0e-4
+  num_workers: 2         # Colab has 2 CPU cores
+  amp: true              # mixed precision on GPU (ignored on CPU)
