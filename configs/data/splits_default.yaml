@@ -1,0 +1,11 @@
+# Default split settings. Used by scripts/make_splits.py.
+splits:
+  seed: 42
+  # Target fractions of SAMPLES; assignment is done by group (scene), so actual
+  # fractions are approximate. With an official split, only train:val matters.
+  fractions:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  stratify_by_label: false   # set true for image-label datasets (oil vs look-alike)
+  use_official: true         # keep the dataset's own split if it ships one

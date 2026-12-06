@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Data and artifacts (never commit datasets or weights)
+data/raw/*
+data/interim/*
+data/processed/*
+data/external/*
+!data/**/.gitkeep
+experiments/*
+!experiments/.gitkeep
+checkpoints/*
+!checkpoints/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.tif
+*.tiff
+*.SAFE/
+*.safetensors
+*.onnx
+*.h5
+*.zip
+# NumPy arrays are data, not source. If a small array must be tracked (e.g. a
+# test fixture), add an explicit negation for that exact path below, e.g.
+# !tests/fixtures/example.npy
+*.npy
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+# Cloud / API credential files (Google service accounts, OAuth tokens)
+credentials.json
+service_account.json
+token.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

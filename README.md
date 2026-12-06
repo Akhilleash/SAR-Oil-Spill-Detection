@@ -1,0 +1,152 @@
+# Coastal Oil Spill Detection (Sentinel-1 SAR)
+
+An AI system that finds candidate oil spills in Sentinel-1 SAR imagery, tells
+real spills apart from look-alikes (low wind areas, biogenic films, rain cells
+and similar), and shows the results on a web dashboard.
+
+> **Status: Phase 1 tooling in place** (inspection, manifests, leakage-safe splits).
+> No datasets have been acquired yet, and there are no dataset readers,
+> trained models, predictions or metrics. Every number that appears in this project
+> later must come from a run you can reproduce, logged under `experiments/`.
+
+---
+
+## 1. Objectives
+
+| # | Objective | Component |
+|---|-----------|-----------|
+| 1 | Detect candidate oil spill regions in SAR scenes | Stage 1: U-Net segmentation (when pixel masks exist) |
+| 2 | Tell oil spill signatures apart from look-alikes | Stage 2: ResNet-50 candidate classifier |
+| 3 | Reduce false positives | Stage 2 filters Stage 1 candidates |
+| 4 | Show detections on a map | FastAPI + PostGIS backend, React + TypeScript dashboard |
+
+## 2. Planned pipeline
+
+```
+Sentinel-1 scene (GeoTIFF)
+   │  preprocessing/   calibration → dB → speckle filter → land mask → tiling
+   ▼
+Stage 1: candidate detection   (models/segmentation – U-Net)
+   │  dark-spot / multi-class masks → connected components → candidate patches
+   ▼
+Stage 2: look-alike discrimination   (models/classification – ResNet-50)
+   │  oil vs. look-alike probability per candidate
+   ▼
+geo/   mask → polygons (scene CRS) → GeoJSON
+   ▼
+backend (FastAPI) → PostGIS → frontend (React map dashboard)
+```
+
+Training and inference live in separate modules. Inference loads only saved
+checkpoints and configs, never training code paths.
+
+## 3. Folder structure
+
+```
+.
+├── configs/                 # YAML configs, the only source of hyperparameters
+│   ├── data/                #   per-dataset paths, tiling, normalisation
+│   ├── model/               #   architecture definitions (U-Net, ResNet-50)
+│   └── experiment/          #   full run = data + model + training + seed
+├── data/                    # NOT committed (see data/README.md)
+│   ├── raw/                 #   original downloads, read-only, original format
+│   ├── external/            #   auxiliary data (coastlines, land masks)
+│   ├── interim/             #   intermediate preprocessing outputs
+│   ├── processed/           #   model-ready tiles/patches
+│   └── splits/              #   versioned train/val/test ID lists (committed)
+├── src/oilspill/            # Installable Python package (core library)
+│   ├── data/                #   dataset readers, splits, PyTorch Datasets
+│   │   └── readers/         #     one reader per source format (DARTIS, M4D)
+│   ├── preprocessing/       #   SAR calibration, speckle filtering, tiling
+│   ├── models/
+│   │   ├── segmentation/    #     U-Net
+│   │   └── classification/  #     ResNet-50
+│   ├── training/            #   loops, losses, checkpointing
+│   ├── inference/           #   end-to-end scene → detections pipeline
+│   ├── evaluation/          #   metrics + reports from real predictions
+│   ├── geo/                 #   Rasterio I/O, CRS, vectorisation
+│   └── utils/               #   config, seeding, logging
+├── scripts/                 # Thin CLI entry points (local and Colab)
+├── notebooks/
+│   ├── colab/               #   Colab launchers that call scripts/
+│   └── exploration/         #   dataset inspection only
+├── tests/                   # unit/ and integration/ tests for src/oilspill
+├── backend/                 # FastAPI service
+│   ├── app/{api,core,db,models,schemas,services}/
+│   ├── migrations/          #   Alembic migrations (PostGIS schema)
+│   └── tests/
+├── frontend/                # React + TypeScript dashboard (Vite, later phase)
+├── database/                # PostGIS init scripts
+├── experiments/             # NOT committed: run outputs, logs, metrics
+├── checkpoints/             # NOT committed: model weights
+└── docs/                    # architecture, dataset and reproducibility notes
+```
+
+Why this layout:
+
+- **`src/` package.** Training scripts, Colab notebooks, the backend and the
+  tests all import the same `oilspill` code, so nothing gets copied between them.
+- **Configs drive runs.** Each experiment is one YAML file plus a seed, which
+  makes runs reproducible and easy to compare.
+- **Backend and frontend are separate.** The backend calls
+  `oilspill.inference` through its `services/` layer, so the ML code never
+  depends on the web code.
+- **Data and artifacts stay out of git.** Only the split lists in
+  `data/splits/` are versioned, so splits stay fixed and auditable.
+
+## 4. Datasets
+
+| Dataset | Intended use | Status |
+|---------|--------------|--------|
+| DARTIS | Oil vs. look-alike discrimination (Stage 2) | Not yet obtained. Annotation format to be checked against official docs when downloaded. |
+| M4D | Multi-class segmentation (Stage 1) | Depends on access being granted. |
+
+See [docs/datasets.md](docs/datasets.md) for the data handling rules.
+
+## 5. Data integrity rules
+
+1. **No fabricated data.** No synthetic labels, placeholder datasets or invented metrics.
+2. **Keep original formats.** Files in `data/raw/` are never modified, and
+   readers parse annotations in their native format.
+3. **Boxes are not masks.** Bounding-box annotations are never rasterised and
+   used as segmentation ground truth. Box-labelled data trains only box- or
+   patch-level models.
+4. **No leakage.** Splits are made at the scene/acquisition level, or by
+   spatial or temporal groups where needed, never at the tile level. Tiles from
+   one scene all go into the same split. Split files are generated once, saved
+   and reused.
+5. **Reproducibility.** Fixed seeds (Python, NumPy, PyTorch, CUDA), deterministic
+   settings where practical, and every run logs its config, seed, git commit
+   and package versions.
+
+## 6. Environment
+
+Requires Python 3.10+.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest                             # unit tests
+```
+
+On Colab, clone the repository, run `pip install -e .`, mount Google Drive for
+`data/` and `checkpoints/`, then call the same `scripts/` entry points used locally.
+
+## 7. Roadmap
+
+Training is meant to run through a GitHub-issue job queue served by a Colab
+GPU worker. See [docs/automation_design.md](docs/automation_design.md) (proposed).
+
+
+| Phase | Scope |
+|-------|-------|
+| 0 | Scaffolding and README *(done)* |
+| 1 | Dataset acquisition, format inspection, readers, leakage-safe splits *(tooling done; waiting on data)* |
+| 2 | SAR preprocessing and tiling |
+| 3 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
+| 4 | Stage 1: U-Net segmentation (M4D, if access is granted) |
+| 5 | End-to-end inference pipeline and evaluation |
+| 6 | FastAPI backend + PostGIS |
+| 7 | React + TypeScript dashboard |
+| 8 | Hardening: tests, documentation, deployment |

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oilspill"
+version = "0.1.0"
+description = "Coastal oil spill detection from Sentinel-1 SAR imagery"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "torch",
+    "torchvision",
+    "opencv-python-headless",
+    "rasterio",
+    "shapely",
+    "pyyaml",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+backend = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy>=2.0",
+    "geoalchemy2",
+    "psycopg[binary]",
+    "alembic",
+    "pydantic-settings",
+]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
