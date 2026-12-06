@@ -84,3 +84,34 @@ def test_predict_image_roundtrip(tmp_path):
     assert out["predicted_class"] in CLASSES
     assert sum(out["probabilities"].values()) == pytest.approx(1.0)
     assert out["confidence"] == max(out["probabilities"].values())
+
+
+def test_tta_averages_the_eight_views():
+    from oilspill.inference.classifier import predict_proba
+
+    torch.manual_seed(0)
+    model = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 8 * 8, 2)).eval()
+    x = torch.randn(2, 3, 8, 8)
+    views = [torch.rot90(v, k, dims=(2, 3)) for v in (x, torch.flip(x, dims=(3,))) for k in range(4)]
+    assert len({tuple(v.flatten().tolist()) for v in views}) == 8  # all distinct
+    expected = torch.stack([torch.softmax(model(v), dim=1) for v in views]).mean(0)
+    with torch.no_grad():
+        got = predict_proba(model, x, tta=True)
+        plain = predict_proba(model, x, tta=False)
+    assert torch.allclose(got, expected, atol=1e-6)
+    assert torch.allclose(plain, torch.softmax(model(x), dim=1), atol=1e-6)
+    assert torch.allclose(got.sum(1), torch.ones(2))
+
+
+def test_tta_on_symmetric_image_equals_plain(tmp_path):
+    from oilspill.inference.classifier import load_classifier, predict_image
+    from oilspill.models.classification.resnet import build_resnet50
+
+    torch.save({"model": build_resnet50(2, pretrained=False).state_dict(),
+                "meta": {"classes": list(CLASSES), "image_size": 64}}, tmp_path / "m.pt")
+    m, meta, dev = load_classifier(tmp_path / "m.pt", "cpu")
+    img = write_gray(tmp_path / "u.png", 64, 77)  # uniform: every view identical
+    a = predict_image(m, meta, dev, img, tta=False)
+    b = predict_image(m, meta, dev, img, tta=True)
+    assert b["tta"] is True
+    assert a["probabilities"]["oil"] == pytest.approx(b["probabilities"]["oil"], abs=1e-5)

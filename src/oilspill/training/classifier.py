@@ -86,12 +86,17 @@ def make_loader(patches: list[Patch], image_size: int, train: bool, batch_size: 
     )
 
 
-def run_model(model, loader, device, amp: bool, criterion=None) -> dict[str, Any]:
+def run_model(model, loader, device, amp: bool, criterion=None, tta: bool = False) -> dict[str, Any]:
     """Run the model over a loader without training.
 
-    Returns true labels, predicted labels, P(oil) per sample and the mean loss.
+    Returns true labels, predicted labels, P(oil) per sample and the mean
+    loss (cross-entropy of the predicted probabilities; computed only if
+    ``criterion`` is given). With ``tta=True`` each prediction is the average
+    over 8 flipped/rotated views (see :func:`predict_proba`).
     """
     import torch
+
+    from oilspill.inference.classifier import predict_proba
 
     model.eval()
     labels: list[int] = []
@@ -101,12 +106,10 @@ def run_model(model, loader, device, amp: bool, criterion=None) -> dict[str, Any
     with torch.no_grad():
         for x, y in loader:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
-            with torch.autocast(device_type=device.type, enabled=amp):
-                logits = model(x)
-            logits = logits.float()
+            prob = predict_proba(model, x, tta=tta, amp=amp)
             if criterion is not None:
-                loss_sum += float(criterion(logits, y)) * len(y)
-            prob = torch.softmax(logits, dim=1)
+                nll = -torch.log(prob.gather(1, y[:, None]).clamp_min(1e-12)).mean()
+                loss_sum += float(nll) * len(y)
             labels += y.tolist()
             preds += prob.argmax(dim=1).tolist()
             p_oil += prob[:, 1].tolist()

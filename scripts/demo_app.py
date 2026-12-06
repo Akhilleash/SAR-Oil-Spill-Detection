@@ -54,7 +54,7 @@ not a confirmed real-world oil spill. Confirmation requires expert interpretatio
 const f=document.getElementById('file'),go=document.getElementById('go'),pv=document.getElementById('preview'),res=document.getElementById('result');
 let data=null;
 fetch('info').then(r=>r.json()).then(m=>{document.getElementById('model').textContent=
- `Model: ResNet-50 (${m.pretrained_weights} start), input ${m.image_size}x${m.image_size}, best validation epoch ${m.epoch}, validation macro F1 ${m.val_macro_f1!=null?m.val_macro_f1.toFixed(3):'n/a'}.`});
+ `Model: ResNet-50 (${m.pretrained_weights} start), input ${m.image_size}x${m.image_size}${m.tta?', test-time augmentation (8 views)':''}, best validation epoch ${m.epoch}, validation macro F1 ${m.val_macro_f1!=null?m.val_macro_f1.toFixed(3):'n/a'}.`});
 function load(file){if(!file)return;const r=new FileReader();r.onload=()=>{data=r.result;pv.src=data;pv.hidden=false;go.disabled=false;res.innerHTML='<p class="sub">Ready.</p>'};r.readAsDataURL(file)}
 f.onchange=()=>load(f.files[0]);
 const d=document.getElementById('drop');d.ondragover=e=>e.preventDefault();d.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
@@ -69,7 +69,7 @@ go.onclick=async()=>{go.disabled=true;res.innerHTML='<p class="sub">Running the 
 </script></body></html>"""
 
 
-def build_app(model_path: Path, device: str | None = None):
+def build_app(model_path: Path, device: str | None = None, tta: bool = False):
     from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import HTMLResponse
     from PIL import Image, UnidentifiedImageError
@@ -85,7 +85,8 @@ def build_app(model_path: Path, device: str | None = None):
 
     @app.get("/info")
     def info() -> dict:
-        return {k: meta.get(k) for k in ("pretrained_weights", "image_size", "epoch", "val_macro_f1", "classes")}
+        return {**{k: meta.get(k) for k in ("pretrained_weights", "image_size", "epoch", "val_macro_f1", "classes")},
+                "tta": tta}
 
     @app.post("/predict")
     def predict(payload: dict = Body(...)) -> dict:
@@ -96,7 +97,7 @@ def build_app(model_path: Path, device: str | None = None):
             raw = base64.b64decode(b64, validate=True)
             with Image.open(io.BytesIO(raw)) as im:
                 im.load()
-                result = predict_image(model, meta, dev, im)
+                result = predict_image(model, meta, dev, im, tta=tta)
         except (binascii.Error, UnidentifiedImageError, OSError, ValueError) as e:
             raise HTTPException(400, f"cannot read image: {type(e).__name__}") from None
         return result
@@ -109,10 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--device")
+    ap.add_argument("--tta", action="store_true", help="average over 8 flipped/rotated views")
     a = ap.parse_args(argv)
     import uvicorn
 
-    app = build_app(a.model, a.device)
+    app = build_app(a.model, a.device, a.tta)
     print(json.dumps({"model": str(a.model), "url": f"http://127.0.0.1:{a.port}"}))
     uvicorn.run(app, host="127.0.0.1", port=a.port)
     return 0

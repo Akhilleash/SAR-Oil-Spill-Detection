@@ -1,0 +1,23 @@
+# Run 2: identical to dartis_resnet50.yaml except image_size 448 (was 320),
+# to test whether keeping more detail of thin slicks helps. Whether this model
+# (with or without test-time augmentation) replaces run 1 is decided on the
+# validation split only; the test split is evaluated once, for the choice.
+experiment: dartis_resnet50_448
+
+data:
+  split_file: data/splits/dartis_seed42.json   # committed, never changed here
+  image_size: 448        # patches (640x640, some larger) are resized to 448x448
+
+model:
+  pretrained: true       # ImageNet weights (torchvision IMAGENET1K_V2)
+
+train:
+  seed: 42
+  deterministic: true
+  epochs: 20             # upper limit; early stopping usually ends sooner
+  early_stopping_patience: 5   # epochs without a better validation macro F1
+  batch_size: 32         # run 1 used 3.1 GiB at 320; about 2x at 448, well within a 15 GB T4
+  lr: 1.0e-4             # AdamW, cosine decay over `epochs`
+  weight_decay: 1.0e-4
+  num_workers: 2         # Colab has 2 CPU cores
+  amp: true              # mixed precision on GPU (ignored on CPU)

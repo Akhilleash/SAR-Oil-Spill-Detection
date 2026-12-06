@@ -122,6 +122,24 @@ The two example predictions printed at the end of the notebook run
 (`ow-0001`, `nw-0001-00-000001`) were training patches, so they only show
 that prediction works, not how well. The notebook now uses test patches.
 
+## Run 2: 448 px and test-time augmentation (method; results pending)
+
+Two possible improvements, chosen on **validation only** so the test split
+stays a fair, one-time estimate:
+
+- **448 px input** (`configs/experiment/dartis_resnet50_448.yaml`): identical
+  to run 1 except the image size, to keep more detail of thin slicks.
+- **Test-time augmentation (TTA):** average the predicted probabilities over
+  8 views of the patch (original, rotated 90/180/270°, and the same four
+  mirrored). No retraining; 8× the computation per prediction.
+
+Notebook: [`notebooks/colab/improve_dartis_tta_448.ipynb`](../notebooks/colab/improve_dartis_tta_448.ipynb).
+It trains run 2, evaluates four options on validation (A: run 1, B: run 1 +
+TTA, C: run 2, D: run 2 + TTA), picks the highest validation macro F1
+(simplest option wins ties), saves the comparison to `selection_on_val.json`
+and evaluates only the chosen option on test. Run 1's test result above stays
+reported either way.
+
 ## Limitations
 
 - A prediction is a model classification of an image patch, not a confirmed

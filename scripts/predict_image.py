@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--device")
+    ap.add_argument("--tta", action="store_true", help="average over 8 flipped/rotated views")
     ap.add_argument("images", type=Path, nargs="+")
     a = ap.parse_args(argv)
 
@@ -28,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     status = 0
     for path in a.images:
         try:
-            result = predict_image(model, meta, device, path)
+            result = predict_image(model, meta, device, path, tta=a.tta)
         except (OSError, ValueError) as e:
             print(json.dumps({"image": str(path), "error": f"{type(e).__name__}: {e}"}))
             status = 1

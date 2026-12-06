@@ -6,6 +6,8 @@ Reads <run folder>/best_model.pt and writes, into the same folder:
   metrics_<split>.json          accuracy, per-class precision/recall/F1, macro F1, ROC-AUC
   confusion_matrix_<split>.png  counts and row percentages
   predictions_<split>.csv       sample_id, true class, predicted class, P(oil)
+With --tta the names end in _tta (e.g. metrics_val_tta.json) and each
+prediction averages 8 flipped/rotated views of the patch.
 Every number comes from running the model on the real images.
 """
 
@@ -30,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--num-workers", type=int, default=2)
     ap.add_argument("--device")
+    ap.add_argument("--tta", action="store_true", help="average over 8 flipped/rotated views")
     a = ap.parse_args(argv)
 
     from oilspill.inference.classifier import load_classifier
@@ -46,16 +49,18 @@ def main(argv: list[str] | None = None) -> int:
 
     loader = make_loader(patches, int(meta["image_size"]), False, a.batch_size, a.num_workers, 0,
                          device.type == "cuda")
-    out = run_model(model, loader, device, amp=device.type == "cuda")
+    out = run_model(model, loader, device, amp=device.type == "cuda", tta=a.tta)
     report = classification_report(out["labels"], out["preds"], CLASSES, out["p_oil"])
     report.update({"split": a.split, "model_epoch": meta["epoch"], "threshold": "argmax (P(oil) >= 0.5)",
+                   "tta": a.tta, "image_size": meta["image_size"],
                    "manifest_sha256": fingerprint, "model_commit": meta.get("commit")})
 
-    (a.run_dir / f"metrics_{a.split}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    tag = f"{a.split}_tta" if a.tta else a.split
+    (a.run_dir / f"metrics_{tag}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     save_confusion_matrix_png(report["confusion_matrix"]["matrix"], CLASSES,
-                              a.run_dir / f"confusion_matrix_{a.split}.png",
-                              title=f"DARTIS {a.split} split ({len(patches)} patches)")
-    with (a.run_dir / f"predictions_{a.split}.csv").open("w", newline="", encoding="utf-8") as f:
+                              a.run_dir / f"confusion_matrix_{tag}.png",
+                              title=f"DARTIS {a.split} split ({len(patches)} patches){' + TTA' if a.tta else ''}")
+    with (a.run_dir / f"predictions_{tag}.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["sample_id", "true", "pred", "p_oil"])
         for p, t, pr, po in zip(patches, out["labels"], out["preds"], out["p_oil"]):
@@ -66,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, c in report["per_class"].items():
         print(f"  {name:7s} precision {c['precision']:.4f}  recall {c['recall']:.4f}  F1 {c['f1']:.4f}  n={c['support']}")
     print("confusion matrix (rows true, cols pred):", report["confusion_matrix"]["matrix"])
-    print(f"wrote metrics_{a.split}.json, confusion_matrix_{a.split}.png, predictions_{a.split}.csv to {a.run_dir}")
+    print(f"wrote metrics_{tag}.json, confusion_matrix_{tag}.png, predictions_{tag}.csv to {a.run_dir}")
     return 0
 
 
