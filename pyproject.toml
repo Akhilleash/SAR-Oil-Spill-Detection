@@ -13,6 +13,7 @@ dependencies = [
     "torch",
     "torchvision",
     "opencv-python-headless",
+    "pillow",
     "rasterio",
     "shapely",
     "pyyaml",

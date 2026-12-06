@@ -1,5 +1,7 @@
 # Coastal Oil Spill Detection (Sentinel-1 SAR)
 
+[![CI](https://github.com/Akhilleash/SAR-Oil-Spill-Detection/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Akhilleash/SAR-Oil-Spill-Detection/actions/workflows/ci.yml)
+
 An AI system that finds candidate oil spills in Sentinel-1 SAR imagery, tells
 real spills apart from look-alikes (low wind areas, biogenic films, rain cells
 and similar), and shows the results on a web dashboard.
@@ -132,6 +134,36 @@ pytest                             # unit tests
 
 On Colab, clone the repository, run `pip install -e .`, mount Google Drive for
 `data/` and `checkpoints/`, then call the same `scripts/` entry points used locally.
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to
+`main` and every pull request targeting `main`:
+
+1. Tests on Python **3.10** (the minimum in `pyproject.toml`) and **3.12**, on
+   Ubuntu.
+2. Installs the package with its `dev` extra from a copy of the committed files
+   outside the checkout, so setuptools' `build/` and `*.egg-info` never land in
+   the repository. PyTorch comes from the CPU-only wheel index, because runners
+   have no GPU.
+3. Runs `pytest` with bytecode writing and the pytest cache turned off.
+4. Fails if the run left any modified, untracked or ignored file in the checkout.
+
+The workflow has read-only repository access (`permissions: contents: read`),
+does not keep the checkout's Git credentials, and pins third-party actions to
+commit SHAs. Pip downloads are cached by `actions/setup-python` outside the
+repository.
+
+To run the same checks locally (in a virtual environment outside the repo):
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+pip install ".[dev]" --extra-index-url https://download.pytorch.org/whl/cpu
+python -m pytest -v -p no:cacheprovider
+git status --porcelain --ignored --untracked-files=all   # should print nothing new
+```
+
+CI does not run training or touch datasets, Colab or Google Drive.
 
 ## 7. Roadmap
 
