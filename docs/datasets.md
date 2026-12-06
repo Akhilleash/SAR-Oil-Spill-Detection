@@ -5,11 +5,74 @@ dataset will be handled. Facts about each dataset's format are added only after
 checking them against the official release and its documentation.
 
 ## DARTIS
-- **Role:** oil vs. look-alike discrimination (Stage 2 classifier).
-- **Status:** not yet downloaded.
-- **To record on acquisition:** source URL, version/date, licence, file layout,
-  annotation type (image-level label, bounding box or pixel mask), class names,
-  scene/acquisition identifiers available for grouping splits.
+- **Role:** oil vs. look-alike discrimination (Stage 2 classifier), and oil
+  detection with bounding boxes. **Not usable for segmentation:** it has no
+  pixel masks, and boxes are never turned into masks.
+- **Status:** not yet downloaded. The facts below come from the publisher's
+  documentation (checked 2026-12-06). Facts about the files themselves are
+  added only after the first inspection job.
+
+### Source and licence
+- **Dataset:** Yang, Y.-J. and Singha, S. (2025): *Oil slicks, look-alikes and
+  other remarkable SAR signatures in Sentinel-1 imagery in the Eastern
+  Mediterranean Sea in 2019.* PANGAEA, <https://doi.org/10.1594/PANGAEA.980773>
+  (published 2025-12-02). "DARTIS" is the project that funded it
+  (BMBF grant 03F0823B).
+- **Data paper:** Yang, Singha, Goldman and Schütte (2025), *Earth Syst. Sci.
+  Data* 17, 6807–6837, <https://doi.org/10.5194/essd-17-6807-2025>.
+- **Licence:** CC BY 4.0. Cite both the dataset and the paper, and note that
+  the images contain modified Copernicus Sentinel data (2019).
+- **Authors' code:** `yi-jie-yang/dataset_DARTIS_2019` (Zenodo
+  doi:10.5281/zenodo.17789853). The repository declares **no licence**, so its
+  code is read for reference only, never copied here.
+
+### Contents (as documented)
+| Subset | Filename prefix | Patches | Annotation |
+|---|---|---|---|
+| oil / water | `ow-` | 1365 in the two oil subsets, with 3225 oil objects | Pascal VOC XML, bounding boxes, one class `oil` |
+| oil / coast | `oc-` | (see above) | Pascal VOC XML, bounding boxes, one class `oil` |
+| no-oil / water | `nw-` | 2290 in the two no-oil subsets | none; look-alikes or other phenomena, no oil |
+| no-oil / coast | `nc-` | (see above) | none |
+
+- **Images:** 8-bit JPG, normalised to 0–255, default 640×640 px (a few larger
+  for big slicks). They are not georeferenced; corner coordinates (WGS84) are
+  in the data table.
+- **Layout:** no folders. Files are named by tag (`ow-0001.jpg`,
+  `ow-0001.xml`); the subset is the prefix. `configs/inspect/dartis.yaml`
+  samples per prefix for this reason.
+- **Data table** (PANGAEA tab-delimited text, expected as `DARTIS_2019.tab`):
+  one row per oil object (oil set) or per patch (no-oil set). Columns include
+  subset, JPG and XML file, tag, `patch_name`, product start and end time, the
+  Sentinel-1 product ID(s), patch size, patch and object corner coordinates,
+  and object pixel extents. Tags also carry the K-means cluster number for
+  no-oil patches. The authors warn that a cluster is not a reliable label for
+  the cause of a look-alike.
+- **Labels:** oil objects are dark formations that two human interpreters
+  agreed were oil. There is no ground truth, so some may be other chemical
+  spills.
+- **Splits:** there is no official split. The authors present the dataset
+  mainly as a benchmark test set, and allow training on it.
+- **Group ID for splits:** the Sentinel-1 product ID (or acquisition
+  date/time) from the data table. Patches from one scene must stay in one
+  split. A patch over two products lists both IDs.
+
+### Acquisition (do once, by hand)
+1. Create a free PANGAEA account and sign in. The bulk download requires it.
+2. On the dataset page (HTML view), download **ZIP** (`allfiles.zip`, all JPG
+   and XML files). Also download *the dataset as tab-delimited text*
+   (UTF-8), and optionally `README.pdf` and `Metadata.txt`.
+3. Record the ZIP's SHA-256 (`Get-FileHash allfiles.zip -Algorithm SHA256`)
+   and the download date here.
+4. Extract the ZIP without renaming or restructuring anything. Don't run the
+   authors' `structure_dataset.py`, which renames files.
+5. Upload the extracted files, the `.tab` and the README/metadata unchanged
+   to `MyDrive/oilspill/datasets/dartis/`. Never put them in the repository.
+6. Submit the inspection job:
+   `uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/dartis.yaml`
+
+**Still to confirm by inspection:** the ZIP's size and internal layout, the
+`.tab` file name, whether any no-oil patch has an XML file, and the XML fields
+and coordinate type.
 
 ## M4D
 - **Role:** multi-class segmentation (Stage 1), only if pixel masks are provided.

@@ -1,7 +1,7 @@
 """Submit a GPU job as a GitHub issue (state: pending-approval).
 
     python scripts/submit_job.py --type inspect_dataset --dataset dartis \
-        --config configs/inspect/default.yaml
+        --config configs/inspect/dartis.yaml
 
 The job runs the code at --commit (default: the current tip of origin/main).
 The script checks locally that the commit is on origin/main and that the

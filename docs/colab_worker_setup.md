@@ -100,7 +100,7 @@ are listed in `configs/worker/worker.yaml` (`dartis`, `m4d`).
 From a local clone (or ask Claude Code):
 
 ```powershell
-uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/default.yaml
+uv run python scripts/submit_job.py --type inspect_dataset --dataset dartis --config configs/inspect/dartis.yaml
 ```
 
 The script:
