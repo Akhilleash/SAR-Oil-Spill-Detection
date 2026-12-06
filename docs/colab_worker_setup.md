@@ -189,5 +189,21 @@ steps 1–7, then step 8 started and interrupted with no jobs queued):
 | GitHub | clone with the token; API sign-in; first poll without errors |
 
 At that time steps 6 and 7 did not display their subprocess output in Colab;
-the self-test above was captured by rerunning it in a temporary cell. The
-notebook now prints it directly. Other GPU types (L4, A100) are untested.
+the self-test above was captured by rerunning it in a temporary cell.
+
+**2026-12-06, rerun after the output fix** (notebook at `main` `2e238b0`;
+steps 1–7 only, on a Tesla T4):
+
+| Item | Result |
+|---|---|
+| Steps 1–5 | passed |
+| Step 6 output | `uv` messages printed in the cell, ending with `Worker environment ready.` |
+| Step 7 output | `Selected PyTorch extra: cu130`, the `uv` messages and the self-test, all printed in the cell |
+| Self-test | Python 3.12.3, torch 2.14.1+cu130, torch CUDA 13.0, cuDNN 92400, `CUDA usable True` |
+| GPU (as torch reports it) | Tesla T4, 14.6 GiB, compute capability 7.5 |
+| Smoke test | `matmul sum = 1073741824` |
+
+This run reused the worker and `cu130` environments left by the first run
+(only `oilspill` itself was reinstalled), so a first-time install has not
+yet been seen printed in the cell. Step 8 was not run. Other GPU types
+(L4, A100) are untested.
