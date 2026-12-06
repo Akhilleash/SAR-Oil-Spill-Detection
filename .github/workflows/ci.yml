@@ -1,0 +1,119 @@
+# Continuous integration: verify the lock file, install the locked CPU
+# environment and run the test suite.
+# See README section "Continuous integration" and docs/dependencies.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Least privilege: the workflow only needs to read the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same branch / PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep the checkout free of generated files.
+  PYTHONDONTWRITEBYTECODE: "1"
+  # Same uv release that produced uv.lock (see docs/dependencies.md).
+  UV_VERSION: "0.12.9"
+
+jobs:
+  lock:
+    name: uv.lock matches pyproject.toml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      # Fails if pyproject.toml changed without re-running `uv lock`.
+      - name: Verify lock file is up to date
+        run: uv lock --check
+
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    needs: lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest version allowed by pyproject.toml and the Colab version.
+        python-version: ["3.10", "3.12"]
+    env:
+      # Virtual environment outside the checkout.
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/../venv
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          # The uv cache lives outside the checkout; keyed on the lock file.
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Exact versions from uv.lock (--frozen never re-resolves). CPU-only
+      # PyTorch keeps CI light: runners have no GPU.
+      - name: Install locked dependencies (CPU)
+        run: >-
+          uv sync --frozen --extra cpu --no-install-project
+          --python "${{ steps.python.outputs.python-path }}"
+
+      # Build from a copy of the committed files outside the checkout, so
+      # setuptools' build/ and *.egg-info folders never land in the repository.
+      - name: Install the oilspill package
+        run: |
+          pkg="$RUNNER_TEMP/oilspill-src"
+          mkdir -p "$pkg"
+          git archive HEAD | tar -x -C "$pkg"
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps "$pkg"
+
+      # --inexact: every locked dependency must be installed at its exact
+      # version, but the separately installed oilspill package is allowed.
+      - name: Verify environment matches uv.lock
+        run: uv sync --frozen --extra cpu --no-install-project --inexact --check
+
+      - name: Show key package versions
+        run: >-
+          uv pip list --python "$UV_PROJECT_ENVIRONMENT"
+          | grep -Ei '^(numpy|opencv-python-headless|pillow|rasterio|shapely|torch|torchvision|pytest) '
+
+      - name: Run tests
+        run: uv run --frozen --no-sync python -m pytest -v -p no:cacheprovider
+
+      - name: Check that the checkout is still clean
+        run: |
+          leftovers="$(git status --porcelain --ignored --untracked-files=all)"
+          if [ -n "$leftovers" ]; then
+            echo "::error::CI left generated or modified files in the checkout:"
+            echo "$leftovers"
+            exit 1
+          fi
+          echo "Checkout clean."
