@@ -13,8 +13,10 @@ One lock file serves every environment:
 - **Platforms:** Linux x86_64 (CI, Google Colab) and Windows x86_64 (local
   development), set by `[tool.uv] environments`. macOS is not locked.
 - **Python:** `>=3.10,<3.13`. CI tests 3.10 (the minimum) and 3.12. Colab's
-  system Python is 3.13, so the Colab worker uses a uv-managed 3.12 instead,
-  matching CI. The cap keeps the lock from covering interpreters nobody tests.
+  default Python is 3.13, so the Colab worker asks uv for 3.12 instead,
+  matching CI. uv uses an installed 3.12 if one exists (Colab's Ubuntu 24.04
+  ships 3.12.3, which is what the first validation used) and downloads one
+  otherwise. The cap keeps the lock from covering interpreters nobody tests.
 - **One version per package:** `fork-strategy = "fewest"` makes uv pick, where
   possible, a single version that works on every supported Python, instead of
   the newest per Python. Currently every package has exactly one locked version
@@ -42,7 +44,9 @@ Why these versions (checked against the PyTorch wheel indexes on 2026-12-06):
   the same torch and torchvision releases as CI. The worker picks the extra
   at runtime from `nvidia-smi`: `cu130` if the driver supports CUDA ≥ 13.0,
   otherwise `cu126` if ≥ 12.0, otherwise it stops with a diagnostic.
-  *Not yet verified on a real Colab GPU.*
+  *Verified on a Colab Tesla T4 (driver 580.82.07, CUDA 13.0) on 2026-12-06:
+  `cu130` chosen, torch 2.14.1+cu130, CUDA usable, GPU smoke test passed.
+  Other GPU types are untested.*
 - torchvision is pinned to `==0.29.1` because 0.29.2 exists only as a CPU
   build; the pin keeps CI and Colab on the same torchvision release.
 - The PyTorch indexes are `explicit`: only torch and torchvision come from
@@ -66,7 +70,7 @@ Use `--frozen` to install from the lock without re-resolving.
 Use the worker notebook, `notebooks/colab_worker.ipynb` (see
 `docs/colab_worker_setup.md`). It never uses Colab's preinstalled packages. It
 installs the locked versions into separate environments with
-`uv sync --frozen --no-dev --extra <cu130|cu126>` on a uv-managed Python 3.12,
+`uv sync --frozen --no-dev --extra <cu130|cu126>` on Python 3.12 (found or downloaded by uv),
 and runs everything through `uv run`. The lock file is never modified at
 runtime. The first install on a fresh runtime downloads roughly 3 GB of CUDA
 wheels.

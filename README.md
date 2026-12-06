@@ -8,7 +8,7 @@ and similar), and shows the results on a web dashboard.
 
 > **Status: Phase 2 infrastructure in place.** Phase 1 data tooling, CI with
 > locked dependencies, and a GitHub-issue job queue with a Colab GPU worker
-> (not yet run on a real Colab GPU). No datasets have been acquired yet, and
+> (validated on a real Colab T4 GPU; no job has run yet). No datasets have been acquired yet, and
 > there are no dataset readers, trained models, predictions or metrics. Every number that appears in this project
 > later must come from a run you can reproduce, logged under `experiments/`.
 
@@ -214,7 +214,7 @@ Issue content is treated as untrusted data and never executed.
 |-------|-------|
 | 0 | Scaffolding and README *(done)*; CI and locked dependencies *(done)* |
 | 1 | Dataset acquisition, format inspection, readers, leakage-safe splits *(tooling done; waiting on data)* |
-| 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(implemented; first real Colab GPU run pending)* |
+| 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(implemented; Colab T4 GPU environment validated; first real job pending)* |
 | 3 | SAR preprocessing and tiling |
 | 4 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
 | 5 | Stage 1: U-Net segmentation (M4D, if access is granted) |
