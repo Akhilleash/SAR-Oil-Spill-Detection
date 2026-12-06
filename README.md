@@ -6,11 +6,14 @@ An AI system that finds candidate oil spills in Sentinel-1 SAR imagery, tells
 real spills apart from look-alikes (low wind areas, biogenic films, rain cells
 and similar), and shows the results on a web dashboard.
 
-> **Status: Phase 2 infrastructure in place.** Phase 1 data tooling, CI with
-> locked dependencies, and a GitHub-issue job queue with a Colab GPU worker
-> (validated on a real Colab T4 GPU; no job has run yet). No datasets have been acquired yet, and
-> there are no dataset readers, trained models, predictions or metrics. Every number that appears in this project
-> later must come from a run you can reproduce, logged under `experiments/`.
+> **Status: Phase 3 (DARTIS data) done.** CI with locked dependencies; a
+> GitHub-issue job queue with a Colab GPU worker (validated on a Colab T4, and
+> real dataset-inspection jobs ran on 2026-12-06); DARTIS obtained, inspected,
+> read by a verified reader and split leak-free by Sentinel-1 pass
+> ([`data/splits/dartis_seed42.json`](data/splits/dartis_seed42.json)). M4D has
+> not been obtained. There is no preprocessing yet, and no trained models,
+> predictions or metrics. Every number that appears in this project later must
+> come from a run you can reproduce, logged under `experiments/`.
 
 ---
 
@@ -101,8 +104,8 @@ Why this layout:
 
 | Dataset | Intended use | Status |
 |---------|--------------|--------|
-| DARTIS | Oil vs. look-alike discrimination (Stage 2) | Not yet obtained. Annotation format to be checked against official docs when downloaded. |
-| M4D | Multi-class segmentation (Stage 1) | Depends on access being granted. |
+| DARTIS | Oil vs. look-alike discrimination (Stage 2) | Obtained (PANGAEA, CC BY 4.0) and inspected: 3655 patches, 1365 oil patches with Pascal VOC boxes (3225 objects), 2290 no-oil patches labelled by image only. Reader, manifest and seed-42 split done ([report](docs/dataset_reports/dartis.md)). Boxes only, so not used as segmentation masks. |
+| M4D | Multi-class segmentation (Stage 1) | Not obtained; depends on access being granted. |
 
 See [docs/datasets.md](docs/datasets.md) for the data handling rules.
 
@@ -212,13 +215,14 @@ Issue content is treated as untrusted data and never executed.
 
 | Phase | Scope |
 |-------|-------|
-| 0 | Scaffolding and README *(done)*; CI and locked dependencies *(done)* |
-| 1 | Dataset acquisition, format inspection, readers, leakage-safe splits *(tooling done; waiting on data)* |
-| 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(implemented; Colab T4 GPU environment validated; first real job pending)* |
-| 3 | SAR preprocessing and tiling |
-| 4 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
-| 5 | Stage 1: U-Net segmentation (M4D, if access is granted) |
-| 6 | End-to-end inference pipeline and evaluation |
-| 7 | FastAPI backend + PostGIS |
-| 8 | React + TypeScript dashboard |
-| 9 | Hardening: tests, documentation, deployment |
+| 0 | Scaffolding and README; CI and locked dependencies *(done)* |
+| 1 | Dataset tooling: format inspection, reader registry, leakage-safe splits *(done)* |
+| 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(done; validated on a Colab T4 GPU)* |
+| 3 | DARTIS acquisition, inspection job, reader, manifest and split *(done)* |
+| 4 | DARTIS preprocessing: train-only normalisation, patch sizes, PyTorch `Dataset` *(next)* |
+| 5 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
+| 6 | Stage 1: U-Net segmentation (M4D, if access is granted), incl. SAR scene preprocessing and tiling |
+| 7 | End-to-end inference pipeline and evaluation |
+| 8 | FastAPI backend + PostGIS |
+| 9 | React + TypeScript dashboard |
+| 10 | Hardening: tests, documentation, deployment |
