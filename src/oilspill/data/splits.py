@@ -43,6 +43,7 @@ class SplitResult:
     fractions: dict[str, float] | None
     stratify_by_label: bool
     metadata: dict[str, Any] = field(default_factory=dict)
+    group_size_bands: int = 0
 
 
 # --------------------------------------------------------------------------- #
@@ -55,13 +56,37 @@ def _group_index(records: list[SampleRecord]) -> dict[str, list[SampleRecord]]:
     return groups
 
 
+def _size_bands(sizes: dict[str, int], n_bands: int) -> dict[str, int]:
+    """Band index per group: ``n_bands`` bands of increasing group size, each
+    holding about the same number of *samples*. Groups of equal size always share
+    a band. Deterministic (depends only on the sizes)."""
+    order = sorted(sizes, key=lambda g: (sizes[g], g))
+    total = sum(sizes.values())
+    band_of: dict[str, int] = {}
+    cum, band, last_size = 0, 0, None
+    for g in order:
+        # Move to the next band only between different sizes.
+        if sizes[g] != last_size and cum >= total * (band + 1) / n_bands and band < n_bands - 1:
+            band += 1
+        band_of[g] = band
+        cum += sizes[g]
+        last_size = sizes[g]
+    return band_of
+
+
 def _assign_groups(
     records: list[SampleRecord],
     fractions: dict[str, float],
     seed: int,
     stratify_by_label: bool,
+    group_size_bands: int = 0,
 ) -> dict[str, str]:
     """Greedy group assignment approximating ``fractions`` (per label if stratified).
+
+    With ``group_size_bands`` > 1, the samples of each group-size band (per
+    stratum) are balanced across splits, so large groups (e.g. busy scenes) do not all land
+    in one split. The greedy order places large groups first, which without
+    this puts every large group into the biggest split.
 
     Returns a mapping group_id -> split name.
     """
@@ -77,12 +102,23 @@ def _assign_groups(
     strata = sorted({stratum(r) for r in records})
     s_idx = {s: i for i, s in enumerate(strata)}
 
-    totals = np.zeros(len(strata))
+    if group_size_bands < 0:
+        raise ValueError(f"group_size_bands must be >= 0, got {group_size_bands}")
+    n_bands = group_size_bands if group_size_bands > 1 else 0
+    band_of = _size_bands({g: len(rs) for g, rs in groups.items()}, n_bands) if n_bands else {}
+
+    # Balancing vector per group: its sample count per (size band, stratum)
+    # cell. Without bands there is one band, i.e. plain per-stratum counts.
+    # Balancing every cell balances the strata overall too, and keeps large
+    # groups from being outweighed by the many small ones.
+    dims = len(strata) * max(n_bands, 1)
+    totals = np.zeros(dims)
     group_counts: dict[str, np.ndarray] = {}
     for gid, rs in groups.items():
-        c = np.zeros(len(strata))
+        c = np.zeros(dims)
+        offset = band_of[gid] * len(strata) if n_bands else 0
         for r in rs:
-            c[s_idx[stratum(r)]] += 1
+            c[offset + s_idx[stratum(r)]] += 1
         group_counts[gid] = c
         totals += c
     targets = {n: totals * fractions[n] for n in names}
@@ -92,9 +128,9 @@ def _assign_groups(
     rng = np.random.default_rng(seed)
     order = sorted(groups)
     rng.shuffle(order)
-    order.sort(key=lambda g: -group_counts[g].sum())  # stable: ties keep shuffled order
+    order.sort(key=lambda g: -len(groups[g]))  # stable: ties keep shuffled order
 
-    current = {n: np.zeros(len(strata)) for n in names}
+    current = {n: np.zeros(dims) for n in names}
     assignment: dict[str, str] = {}
     for gid in order:
         add = group_counts[gid]
@@ -119,6 +155,7 @@ def make_splits(
     fractions: dict[str, float] | None = None,
     stratify_by_label: bool = False,
     use_official: bool = True,
+    group_size_bands: int = 0,
 ) -> SplitResult:
     """Create a group-level split.
 
@@ -130,6 +167,8 @@ def make_splits(
             used, only the ``train``/``val`` ratio matters (for carving val).
         stratify_by_label: Balance ``label`` counts across splits (image-label data).
         use_official: Respect ``official_split`` when the manifest provides it.
+        group_size_bands: If > 1, also balance samples across splits within this
+            many group-size bands (see :func:`_assign_groups`). 0 = off.
     """
     warnings = validate_manifest(records)
     has_official = bool(records) and all(r.official_split for r in records)
@@ -145,7 +184,7 @@ def make_splits(
             fr = fractions or {"train": 0.85, "val": 0.15}
             tv = fr.get("train", 0.0) + fr.get("val", 0.0)
             carve = {"train": fr["train"] / tv, "val": fr["val"] / tv}
-            g_assign = _assign_groups(by_split["train"], carve, seed, stratify_by_label)
+            g_assign = _assign_groups(by_split["train"], carve, seed, stratify_by_label, group_size_bands)
             for r in by_split["train"]:
                 split_of[r.sample_id] = g_assign[r.group_id]
     else:
@@ -154,7 +193,7 @@ def make_splits(
         unknown = set(fractions) - set(VALID_SPLITS)
         if unknown:
             raise ValueError(f"Unknown split names: {sorted(unknown)}")
-        g_assign = _assign_groups(records, fractions, seed, stratify_by_label)
+        g_assign = _assign_groups(records, fractions, seed, stratify_by_label, group_size_bands)
         split_of = {r.sample_id: g_assign[r.group_id] for r in records}
 
     splits: dict[str, list[str]] = {n: [] for n in VALID_SPLITS}
@@ -169,6 +208,7 @@ def make_splits(
         fractions=fractions,
         stratify_by_label=stratify_by_label,
         metadata={"manifest_warnings": warnings},
+        group_size_bands=group_size_bands,
     )
     check_no_leakage(result.splits, records)
     return result
@@ -245,6 +285,7 @@ def save_splits(
         "strategy": result.strategy,
         "fractions": result.fractions,
         "stratify_by_label": result.stratify_by_label,
+        "group_size_bands": result.group_size_bands,
         "manifest_sha256": manifest_fingerprint(records),
         "summary": summarize(result, records),
         "warnings": result.metadata.get("manifest_warnings", []),

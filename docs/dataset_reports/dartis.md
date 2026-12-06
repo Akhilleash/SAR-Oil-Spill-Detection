@@ -97,15 +97,49 @@ report has:
 - no CRS and an identity transform: **not georeferenced**. Patch and object
   locations (WGS84 corners) are only in the `.tab` table.
 
-## Not yet checked
+## Reader checks (local copy, 2026-12-06)
 
-- **Image size:** whether `<size>` matches the actual image size for the 74
-  non-640 patches. The sampled JPGs were all 640×640, and the sizes of 40 of
-  those patches aren't listed in the report.
-- **The `.tab` table:** its columns and the Sentinel-1 product IDs. These give
-  the scene grouping needed for leakage-free splits.
-- **XML text:** the exact text of a sampled annotation file (fields other than
-  those summarised above).
+The DARTIS reader (`src/oilspill/data/readers/dartis.py`) was run read-only
+on the original local copy of the extracted files plus the `.tab`:
+`scripts/build_manifest.py --dataset dartis`. Every cross-check passed, so the
+points the inspection left open are now settled:
 
-These are for the DARTIS reader, which builds the per-image index from the
-files and the table, using `group_id` = Sentinel-1 product.
+- **Files vs. table:** every JPG has table rows and every table row has its
+  JPG. XML exists exactly for the oil set, and each XML's boxes equal the
+  table's boxes for that patch.
+- **Image size:** for all 3655 patches the actual JPG size (read from the
+  file header) equals the table's size, and for oil patches also the XML's
+  `<size>`. 74 patches are not 640×640, all of them consistent.
+- **Boxes:** all 3225 lie inside their image, class `oil` only.
+- **The `.tab` table:** 49 header lines, 31 columns, 5515 rows (one per oil
+  object, one per no-oil patch). `Sentinel_ID` lists two products in 412 rows
+  (patches spanning two product slices).
+- **Grouping:** `group_id` = Sentinel-1 datatake (mission + datatake ID, for
+  example `S1A_02D183`), so the slices of one pass stay together. Every patch
+  maps to exactly one datatake: 423 groups, the largest with 35 patches; 306
+  groups hold both oil and no-oil patches.
+- **Manifest:** 3655 rows (1365 `bbox`, 2290 `image_label`),
+  `manifest_sha256` = `b5fd1f20ad48138a44c13a04b13a92af3c4c57cf5aa4864cb479353381e69274`.
+  The manifest stays local (`data/interim/`, gitignored).
+
+## Splits
+
+`data/splits/dartis_seed42.json`, made with `configs/data/splits_dartis.yaml`:
+seed 42, 70/15/15 by datatake, stratified by `oil`/`no_oil`,
+`group_size_bands: 4`. It was checked independently: no datatake in two
+splits, every patch assigned once, and a second run gives identical
+assignments.
+
+| Split | Patches | Datatakes | Oil patches | Oil share | Boxes | Patches per datatake (mean / max) | Datatakes with 20+ patches |
+|---|---|---|---|---|---|---|---|
+| train | 2554 | 256 | 947 | 37.1% | 2217 | 10.0 / 35 | 23 |
+| val | 546 | 83 | 212 | 38.8% | 565 | 6.6 / 25 | 6 |
+| test | 555 | 84 | 206 | 37.1% | 443 | 6.6 / 24 | 6 |
+
+- **Why size bands:** without them (same seed) every datatake of 20+ patches
+  went to train and val/test held only small ones (max 12 patches), so the
+  evaluation splits would not have contained any busy pass.
+- **Known imbalance:** boxes are not a balancing target. Val has 2.67 boxes
+  per oil patch against 2.36 overall, so it holds 17.5% of the boxes for
+  about 15% of the patches. Busy scenes come in large datatakes, which can't
+  be divided between splits.

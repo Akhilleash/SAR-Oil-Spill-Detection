@@ -10,4 +10,8 @@ splits:
     val: 0.15
     test: 0.15
   stratify_by_label: true    # balance oil / no_oil across splits
+  # Also balance pass size: passes are put in 4 size bands (equal numbers of
+  # patches), and each band's oil and no-oil patches are spread 70/15/15. Without this, the
+  # largest-first assignment sends every large pass to train.
+  group_size_bands: 4
   use_official: true         # no effect: DARTIS ships no split

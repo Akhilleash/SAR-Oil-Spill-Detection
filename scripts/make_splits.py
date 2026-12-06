@@ -38,6 +38,7 @@ def main() -> None:
         fractions=cfg.get("fractions"),
         stratify_by_label=bool(cfg.get("stratify_by_label", False)),
         use_official=bool(cfg.get("use_official", True)),
+        group_size_bands=int(cfg.get("group_size_bands", 0) or 0),
     )
     out = args.out or Path("data/splits") / f"{args.dataset}_seed{seed}.json"
     save_splits(result, records, out, dataset=args.dataset, force=args.force)

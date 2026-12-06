@@ -31,7 +31,9 @@ checking them against the official release and its documentation.
   - **Run it** (read-only):
     `uv run python scripts/build_manifest.py --dataset dartis --root <folder>`
 - **Splits:** `configs/data/splits_dartis.yaml` (seed 42, 70/15/15 by
-  datatake, stratified by `oil`/`no_oil`). No training yet.
+  datatake, stratified by `oil`/`no_oil`, balanced by datatake size) gives
+  `data/splits/dartis_seed42.json`. Per-split counts are in the
+  [dataset report](dataset_reports/dartis.md#splits). No training yet.
 
 ### Source and licence
 - **Dataset:** Yang, Y.-J. and Singha, S. (2025): *Oil slicks, look-alikes and
@@ -170,6 +172,11 @@ report must say why splitting is still safe (or what proxy was used).
   validation split, one is carved from the official train split by group.
 - Optional label stratification (`stratify_by_label`) for image-label data
   such as oil vs. look-alike.
+- Optional group-size balancing (`group_size_bands`, off by default): groups
+  are put into that many size bands holding similar sample counts, and each
+  band's samples (per label, if stratified) are spread by the target
+  fractions. Without it the largest-first greedy assignment sends every large
+  group to the biggest split. 0 or 1 gives exactly the unbanded assignment.
 - Split files store the seed, strategy, a manifest SHA-256 and per-split counts.
   Loading a split against a changed manifest fails, and existing split files are
   never overwritten without `--force`.
