@@ -6,14 +6,17 @@ An AI system that finds candidate oil spills in Sentinel-1 SAR imagery, tells
 real spills apart from look-alikes (low wind areas, biogenic films, rain cells
 and similar), and shows the results on a web dashboard.
 
-> **Status: Phase 3 (DARTIS data) done.** CI with locked dependencies; a
-> GitHub-issue job queue with a Colab GPU worker (validated on a Colab T4, and
-> real dataset-inspection jobs ran on 2026-12-06); DARTIS obtained, inspected,
-> read by a verified reader and split leak-free by Sentinel-1 pass
-> ([`data/splits/dartis_seed42.json`](data/splits/dartis_seed42.json)). M4D has
-> not been obtained. There is no preprocessing yet, and no trained models,
-> predictions or metrics. Every number that appears in this project later must
-> come from a run you can reproduce, logged under `experiments/`.
+> **Status: Phase 4 (DARTIS classifier) done.** A ResNet-50 oil / no-oil patch
+> classifier trained on a Colab T4 reaches **0.959 accuracy, 0.956 macro F1 and
+> 0.991 ROC-AUC on the untouched DARTIS test split** (555 patches from 84
+> Sentinel-1 passes; one run, seed 42). Details, limitations and how to run
+> training, prediction and the local demo: [docs/classifier.md](docs/classifier.md).
+> Underneath: CI with locked dependencies, a GitHub-issue job queue with a
+> Colab GPU worker, and DARTIS read by a verified reader and split leak-free by
+> Sentinel-1 pass ([`data/splits/dartis_seed42.json`](data/splits/dartis_seed42.json)).
+> M4D has not been obtained, so there is no segmentation model. Every number in
+> this project comes from a run you can reproduce; run outputs are kept on
+> Google Drive, not in git.
 
 ---
 
@@ -219,10 +222,9 @@ Issue content is treated as untrusted data and never executed.
 | 1 | Dataset tooling: format inspection, reader registry, leakage-safe splits *(done)* |
 | 2 | Colab GPU job queue: GitHub Issues → Colab worker → Drive *(done; validated on a Colab T4 GPU)* |
 | 3 | DARTIS acquisition, inspection job, reader, manifest and split *(done)* |
-| 4 | DARTIS preprocessing: train-only normalisation, patch sizes, PyTorch `Dataset` *(next)* |
-| 5 | Stage 2: ResNet-50 oil vs. look-alike classifier (DARTIS) |
-| 6 | Stage 1: U-Net segmentation (M4D, if access is granted), incl. SAR scene preprocessing and tiling |
-| 7 | End-to-end inference pipeline and evaluation |
-| 8 | FastAPI backend + PostGIS |
-| 9 | React + TypeScript dashboard |
-| 10 | Hardening: tests, documentation, deployment |
+| 4 | Stage 2: ResNet-50 oil vs. look-alike classifier on DARTIS: data pipeline, training, test evaluation, prediction script, local demo page *(done; test accuracy 0.959)* |
+| 5 | Stage 1: U-Net segmentation (M4D, if access is granted), incl. SAR scene preprocessing and tiling |
+| 6 | End-to-end inference pipeline and evaluation |
+| 7 | FastAPI backend + PostGIS |
+| 8 | React + TypeScript dashboard |
+| 9 | Hardening: tests, documentation, deployment |
