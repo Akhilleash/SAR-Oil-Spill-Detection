@@ -12,8 +12,26 @@ checking them against the official release and its documentation.
   the files are in [dataset_reports/dartis.md](dataset_reports/dartis.md).
   The facts below come from the publisher's documentation (checked
   2026-12-06); the inspection agreed with every count.
-- **Next:** a reader. Pair each image with its XML by file stem, take
-  `group_id` from the `.tab`, and emit the manifest. No training yet.
+- **Reader:** `src/oilspill/data/readers/dartis.py` (`DartisReader`). It
+  produces one manifest row per patch:
+
+  | Patches | `annotation_type` | `annotation_path` | `label` |
+  |---|---|---|---|
+  | `ow`, `oc` | `bbox` | the patch's XML | `oil` |
+  | `nw`, `nc` | `image_label` | (none) | `no_oil` |
+
+  - **No-oil patches** are image-level look-alikes, not "zero boxes". Using
+    them as detection negatives must be an explicit choice.
+  - **`group_id`** is the **Sentinel-1 datatake** (mission + datatake ID,
+    e.g. `S1A_02D183`), read from the `.tab`. Not the product ID: one pass
+    is delivered as several product slices, and some patches span two
+    slices.
+  - **Checks:** the reader cross-checks the files, the `.tab` and the XML,
+    and stops with a list of mismatches instead of correcting anything.
+  - **Run it** (read-only):
+    `uv run python scripts/build_manifest.py --dataset dartis --root <folder>`
+- **Splits:** `configs/data/splits_dartis.yaml` (seed 42, 70/15/15 by
+  datatake, stratified by `oil`/`no_oil`). No training yet.
 
 ### Source and licence
 - **Dataset:** Yang, Y.-J. and Singha, S. (2025): *Oil slicks, look-alikes and
@@ -119,11 +137,16 @@ checking them against the official release and its documentation.
    (mask / bbox / image label), and say where the scene/acquisition ID can be
    found (for `group_id`).
 4. **Write the reader** in `src/oilspill/data/readers/<dataset>.py`. It subclasses
-   `DatasetReader`, uses `@register_reader`, and emits a manifest CSV to
-   `data/interim/<dataset>/manifest.csv`.
+   `DatasetReader`, uses `@register_reader`, and is imported in
+   `readers/__init__.py`. Build the manifest with
+   ```bash
+   python scripts/build_manifest.py --dataset <dataset> --root <dataset folder>
+   ```
+   which writes `data/interim/<dataset>/manifest.csv`.
 5. **Split**:
    ```bash
-   python scripts/make_splits.py --manifest data/interim/<dataset>/manifest.csv --dataset <dataset>
+   python scripts/make_splits.py --config configs/data/splits_<dataset>.yaml \
+       --manifest data/interim/<dataset>/manifest.csv --dataset <dataset>
    ```
    Commit the resulting `data/splits/<dataset>_seed<seed>.json`.
 
