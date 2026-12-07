@@ -62,6 +62,78 @@ uv run python scripts/predict_image.py --model <run folder>/best_model.pt patch.
 `predict_image.py` prints the predicted class, its confidence and both class
 probabilities.
 
+### Sorting many images: website and command line
+
+Both use the trained `best_model.pt` (never committed) and only **copy** images;
+the originals are never changed.
+
+**Website** (`scripts/demo_app.py`, FastAPI, runs on your own PC):
+
+```bash
+uv run --extra cpu --extra backend python scripts/demo_app.py --model <run folder>/best_model.pt
+```
+
+Open http://127.0.0.1:8765, then choose images, choose a folder or drag files
+and folders onto the page. Every image is classified; the page shows tabs for
+*Oil detected*, *No oil* and *Errors* (files that are not readable images),
+and for each oil result a heatmap with the marked regions. *Download sorted
+ZIP* gives `oil/`, `no_oil/`, `unreadable/`, `heatmaps/` and `results.csv`;
+*Download results (CSV)* gives the table only. Images are sent only to the
+local server.
+
+**Command line** (`scripts/sort_folder.py`), the same for large folders:
+
+```bash
+uv run --extra cpu python scripts/sort_folder.py --model <run folder>/best_model.pt --input <folder> --output <new empty folder>
+```
+
+It copies each image to `<output>/oil/...` or `<output>/no_oil/...` (keeping
+subfolders), writes heatmaps for oil images to `<output>/heatmaps/` and writes
+`results.csv` (file, class, confidence, P(oil), marked regions as
+`xmin ymin xmax ymax; ...`). It refuses an output folder that is inside the
+input folder or not empty.
+
+## Where the model saw oil: Grad-CAM (`src/oilspill/inference/gradcam.py`)
+
+The classifier was trained only on whole-patch labels, so it cannot draw a
+slick's outline. To show *where* it found evidence for oil we use Grad-CAM:
+the `oil` score is back-propagated to the last ResNet-50 feature maps
+(`layer4`, 10 x 10 cells for a 320 px patch); each map is weighted by its
+average gradient, the weighted sum's positive part is the heatmap, and it is
+scaled up to the image. Every connected region with heat >= 0.5 x the maximum
+is marked with a yellow rectangle (thickest = hottest).
+
+Because Grad-CAM attaches a temporary hook to the shared model, a lock makes
+it run one image at a time; without it, two uploads processed together in
+the website got each other's boxes.
+
+**How good is the marking?** `scripts/evaluate_gradcam.py` compares it with
+the oil boxes published with DARTIS (Pascal VOC), which were never used in
+training. Validation split, run 1 model (epoch 11), all 212 oil patches:
+
+| Measure | Value |
+|---|---|
+| Hottest point inside a published oil box (pointing game) | 0.283 |
+| Same, for a randomly placed point (share of area covered by boxes) | 0.042 |
+| Share of the heatmap's heat inside oil boxes | 0.208 |
+| Patches where at least one marked region overlaps an oil box | 0.981 |
+| Published oil boxes overlapped by a marked region (recall) | 0.618 |
+| Marked regions that overlap an oil box (precision) | 0.918 |
+| Marked regions per patch | 1.38 |
+
+So the marked regions almost always touch real oil (92 % of them do) and
+cover about 6 in 10 of the published oil boxes, but they are coarse: the
+hottest point lands on oil only 28 % of the time (about 7x chance) and the
+rectangles are larger or smaller than the slicks. Treat them as a hint of
+where to look, not as an outline or a measured location. "Overlap" means any
+shared area, which is a lenient test. The test split was not used for this.
+
+To reproduce:
+
+```bash
+uv run --extra cpu python scripts/evaluate_gradcam.py --dataset-dir <DARTIS folder> --model <run folder>/best_model.pt --split val --out-dir <folder>
+```
+
 ## Results (Colab Tesla T4, 2026-12-06)
 
 One training run, seed 42, code at commit `8a7386c`. All numbers below were
@@ -129,6 +201,8 @@ that prediction works, not how well. The notebook now uses test patches.
 - DARTIS covers the Eastern Mediterranean in 2019; performance elsewhere is
   unknown.
 - The classifier sees one patch; it does not locate the slick within it.
+  The Grad-CAM regions are a rough hint (see above), not a detection. Exact
+  locations would need a detector trained on the DARTIS boxes.
 - Patches were cut by the DARTIS authors; the model has not been tested on
   whole scenes or on patches cut by this project's own pipeline.
 - Single run and seed: no measure of run-to-run variation yet.
