@@ -73,7 +73,21 @@ the originals are never changed.
 uv run --extra cpu --extra backend python scripts/demo_app.py --model <run folder>/best_model.pt
 ```
 
-Open http://127.0.0.1:8765, then choose images, choose a folder or drag files
+The page (`scripts/demo_page.html`) opens with an explanation of the project
+(why oil spills matter, why SAR, how the model works) and a model card. Every
+number on it comes from the server: dataset counts from
+`data/splits/dartis_seed42.json`, scores from the model file. Two optional flags
+add more:
+
+- `--metrics <run folder>/metrics_test.json` shows the real test scores written
+  by `evaluate_classifier.py`. They are ignored, with a warning, if the file was
+  written for a different model (epoch or commit). Without it the page shows
+  the validation macro F1 stored in the model file, labelled as validation.
+- `--gallery <folder>` shows the images in a `sort_folder.py` output folder
+  under *Oil detected* and *No oil detected*, with their confidence and heatmaps.
+  Only files inside that folder can be read.
+
+Open http://127.0.0.1:8000 (or the `--port` you chose), then choose images, choose a folder or drag files
 and folders onto the page. Every image is classified; the page shows tabs for
 *Oil detected*, *No oil* and *Errors* (files that are not readable images),
 and for each oil result a heatmap with the marked regions. *Download sorted
